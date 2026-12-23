@@ -12,7 +12,7 @@ const SESSION_ROTATION_GRACE = 60;
 $config = require APP_ROOT . '/config.php';
 
 // Runtime overrides written by the Settings page (panel_name, session_timeout).
-$__overrides = @json_decode((string) @file_get_contents(APP_ROOT . '/data/settings.json'), true);
+$__overrides = @json_decode((string) @file_get_contents(DATA_DIR . '/settings.json'), true);
 if (is_array($__overrides)) {
     $config = array_merge($config, $__overrides);
 }
@@ -74,6 +74,11 @@ if (!empty($config['force_https']) && !$https && !$loopback) {
 session_name('nebula_sess');
 ini_set('session.use_strict_mode', '1');
 ini_set('session.use_only_cookies', '1');
+// Debian and Ubuntu disable PHP's session clean-up in favour of a cron job that
+// only covers the default folder, so the panel's own one grew without bound.
+ini_set('session.gc_probability', '1');
+ini_set('session.gc_divisor', '200');
+ini_set('session.gc_maxlifetime', (string) (max((int) ($config['session_timeout'] ?? 1800), (int) ($config['session_absolute_timeout'] ?? 43200)) + 600));
 session_set_cookie_params([
     'lifetime' => 0,
     'path'     => $cookiePath,
@@ -81,7 +86,15 @@ session_set_cookie_params([
     'secure'   => $https,
     'samesite' => 'Strict',
 ]);
-session_start();
+// Scripts (bearer tokens) and deploy webhooks carry no cookie: a session would
+// only leave one more file behind for every call.
+$requestedRoute = is_string($_GET['r'] ?? null) ? $_GET['r'] : '';
+if ($requestedRoute === 'deploy-hook'
+    || (str_starts_with($requestedRoute, 'api/') && preg_match('/^Bearer\s/i', (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? '')))) {
+    $_SESSION = [];
+} else {
+    session_start();
+}
 
 require APP_ROOT . '/lib/helpers.php';
 require APP_ROOT . '/lib/auth.php';

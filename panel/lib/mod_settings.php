@@ -3,19 +3,24 @@
 
 function settings_overrides(): array
 {
-    $j = @json_decode((string) @file_get_contents(APP_ROOT . '/data/settings.json'), true);
+    $j = @json_decode((string) @file_get_contents(DATA_DIR . '/settings.json'), true);
     return is_array($j) ? $j : [];
 }
 
 function settings_save_overrides(array $ov): array
 {
-    if (!write_json_file(APP_ROOT . '/data/settings.json', $ov)) {
+    if (!write_json_file(DATA_DIR . '/settings.json', $ov)) {
         return ['ok' => false, 'error' => 'Could not write data/settings.json (check permissions).'];
     }
     return ['ok' => true];
 }
 
 function settings_update_general(?string $panelName, $sessionTimeout, $healthWarn = null, $healthCritical = null): array
+{
+    return with_file_lock('settings.lock', static fn() => settings_update_general_locked($panelName, $sessionTimeout, $healthWarn, $healthCritical));
+}
+
+function settings_update_general_locked(?string $panelName, $sessionTimeout, $healthWarn, $healthCritical): array
 {
     $ov = settings_overrides();
     if ($panelName !== null) {

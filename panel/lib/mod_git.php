@@ -66,7 +66,7 @@ function git_site_docroot(string $domain): ?string
 /** Persist git metadata onto the matching site record. */
 function git_set_meta(string $domain, ?array $meta): bool
 {
-    return (bool) with_sites_lock(static fn() => git_set_meta_locked($domain, $meta));
+    return with_sites_lock(static fn() => git_set_meta_locked($domain, $meta)) === true;
 }
 
 function git_set_meta_locked(string $domain, ?array $meta): bool
@@ -149,11 +149,8 @@ function git_connect(string $domain, string $url, string $branch, ?callable $onO
     if ($site === null) {
         return ['ok' => false, 'error' => 'Website document root is not accessible.']; }
 
-    [$code, $output] = helper_cmd(
-        'site-git-connect ' . escapeshellarg((string) $site['id']) . ' '
-        . escapeshellarg($url) . ' ' . escapeshellarg($branch),
-        300
-    );
+    $args = 'site-git-connect ' . escapeshellarg((string) $site['id']) . ' ' . escapeshellarg($url) . ' ' . escapeshellarg($branch);
+    [$code, $output] = $onOutput ? helper_cmd_stream($args, $onOutput, 300) : helper_cmd($args, 300);
     $res = $code === 0
         ? ['ok' => true, 'output' => $output]
         : ['ok' => false, 'error' => trim($output) ?: 'Git deployment failed.', 'output' => $output];
@@ -178,10 +175,8 @@ function git_pull(string $domain, ?callable $onOutput = null): array
         $branch = (string) (git_status($domain)['branch'] ?? '');
     }
     if (!git_branch_ok($branch)) { return ['ok' => false, 'error' => 'Could not determine the branch to pull.']; }
-    [$code, $output] = helper_cmd(
-        'site-git-pull ' . escapeshellarg((string) $site['id']) . ' ' . escapeshellarg($branch),
-        300
-    );
+    $args = 'site-git-pull ' . escapeshellarg((string) $site['id']) . ' ' . escapeshellarg($branch);
+    [$code, $output] = $onOutput ? helper_cmd_stream($args, $onOutput, 300) : helper_cmd($args, 300);
     $res = $code === 0
         ? ['ok' => true, 'output' => $output]
         : ['ok' => false, 'error' => trim($output) ?: 'Git pull failed.', 'output' => $output];

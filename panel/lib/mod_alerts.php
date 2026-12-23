@@ -348,7 +348,6 @@ function alert_send_webhook(array $hook, array $events, array $text): array
     }
 }
 
-/** Minimal POST used for webhooks: [ok, error]. No redirects are followed. */
 /**
  * Resolve a webhook URL and refuse loopback, private, link-local and other
  * reserved destinations, so alert settings cannot be used to make the server
@@ -387,6 +386,7 @@ function alert_url_target(string $url): array
     return ['ok' => true, 'host' => $host, 'port' => $port, 'address' => $addresses[0]];
 }
 
+/** Minimal POST used for webhooks: [ok, error]. No redirects are followed. */
 function alert_http_post(string $url, string $body, array $headers, int $timeout = 10): array
 {
     $headers[] = 'User-Agent: NebulaPanel-Alerts';

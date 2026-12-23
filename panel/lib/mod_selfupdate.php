@@ -1,7 +1,7 @@
 <?php
 /** Validated, snapshot-first panel self-update support. */
 
-function su_version_file(): string { return APP_ROOT . '/data/version.json'; }
+function su_version_file(): string { return DATA_DIR . '/version.json'; }
 
 function su_current(): ?array
 {

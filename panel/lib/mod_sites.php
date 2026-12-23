@@ -15,7 +15,7 @@ function sites_available(): bool
 /** Path to the panel-side sites record. */
 function sites_file(): string
 {
-    return APP_ROOT . '/data/sites.json';
+    return DATA_DIR . '/sites.json';
 }
 
 /** Load the tracked sites (always an array). */
@@ -33,6 +33,10 @@ function sites_stored(): array
 function sites_discover(): array
 {
     if (!helper_available()) { return []; }
+    // One request asks several times; remember the answer briefly. helper_run()
+    // drops it as soon as this process changes anything.
+    $known = $GLOBALS['__nebula_sites_discovered'] ?? null;
+    if (is_array($known) && microtime(true) - $known['at'] < 5) { return $known['sites']; }
     [$code, $output] = helper_cmd('site-list', 30);
     if ($code !== 0) { return []; }
     $found = [];
@@ -51,6 +55,7 @@ function sites_discover(): array
             'discovered' => true,
         ];
     }
+    $GLOBALS['__nebula_sites_discovered'] = ['at' => microtime(true), 'sites' => $found];
     return $found;
 }
 
@@ -147,27 +152,7 @@ function sites_save(array $s): bool
  */
 function with_sites_lock(callable $callback)
 {
-    static $depth = 0;
-    static $handle = null;
-    if ($depth === 0) {
-        $handle = @fopen(DATA_DIR . '/sites.lock', 'c');
-        if ($handle === false || !@flock($handle, LOCK_EX)) {
-            if (is_resource($handle)) { fclose($handle); }
-            $handle = null;
-            return ['ok' => false, 'error' => 'Could not lock the website list. Check data/ permissions.'];
-        }
-    }
-    $depth++;
-    try {
-        return $callback();
-    } finally {
-        $depth--;
-        if ($depth === 0 && is_resource($handle)) {
-            @flock($handle, LOCK_UN);
-            fclose($handle);
-            $handle = null;
-        }
-    }
+    return with_file_lock('sites.lock', $callback, ['ok' => false, 'error' => 'Could not lock the website list. Check data/ permissions.']);
 }
 
 /** Validate a domain name. */
@@ -309,25 +294,25 @@ function site_delete_locked(string $domain, bool $dropDatabases, ?callable $onOu
     }
     $step('Cleaning up the certificate, DNS zone and links');
     helper_cmd('cert-delete ' . escapeshellarg($domain), 120); // no lineage is fine
-    cache_forget('ssl-expiry');
+    cache_forget('ssl-expiry'); cache_forget('cert-list');
     require_once APP_ROOT . '/lib/mod_dns.php';
     dns_forget_zone($domain);
-    $links = db_links();
-    foreach ($databases as $database) {
-        if ($dropDatabases) {
-            $step('Dropping database ' . $database);
-            db_drop($database);
-        }
-        unset($links[$database]);
+    $dropped = [];
+    $dropErrors = [];
+    foreach ($dropDatabases ? $databases : [] as $database) {
+        $step('Dropping database ' . $database);
+        $res = db_drop($database);
+        if (!empty($res['ok'])) { $dropped[] = $database; } else { $dropErrors[] = $database . ': ' . ($res['error'] ?? 'failed'); }
     }
-    write_json_file(db_links_file(), $links);
+    db_links_update(static function (array &$links) use ($databases): void { $links = array_diff_key($links, array_flip($databases)); });
     $schedule = backup_schedule();
     if (in_array($id, (array) $schedule['sites'], true)) {
         $schedule['sites'] = array_values(array_diff((array) $schedule['sites'], [$id]));
         write_json_file(backup_schedule_file(), $schedule);
     }
-    audit('site.delete', $domain . ($dropDatabases && $databases ? ' + dropped ' . implode(',', $databases) : '') . ' (backup ' . $final['file'] . ')');
-    return ['ok' => true, 'backup' => $final['file'], 'databases' => $databases, 'dropped' => $dropDatabases ? $databases : []];
+    audit('site.delete', $domain . ($dropped ? ' + dropped ' . implode(',', $dropped) : '') . ' (backup ' . $final['file'] . ')');
+    return ['ok' => true, 'backup' => $final['file'], 'databases' => $databases, 'dropped' => $dropped]
+        + ($dropErrors ? ['warning' => 'The website was deleted, but some databases were not: ' . implode('; ', $dropErrors)] : []);
 }
 
 /** Issue a Let's Encrypt certificate for a site (certbot --nginx via helper). */
@@ -368,7 +353,7 @@ function site_ssl_locked(string $domain, string $email, ?callable $onOutput): ar
         return ['ok' => false, 'error' => 'TLS was issued, but panel state could not be updated.'];
     }
     audit('site.ssl', $domain);
-    cache_forget('ssl-expiry');
+    cache_forget('ssl-expiry'); cache_forget('cert-list');
     return ['ok' => true];
 }
 
@@ -477,7 +462,7 @@ function site_save_settings(string $domain, array $input): array
         ])), 120);
         if ($code !== 0) { return ['ok' => false, 'error' => trim($out) ?: 'Could not apply the settings.']; }
         $sites[$index]['settings'] = $next;
-        sites_save($sites);
+        if (!sites_save($sites)) { return ['ok' => false, 'error' => 'The settings were applied, but panel state could not be saved.']; }
         audit('site.settings', $domain);
         $warning = $next['www'] && !$current['www'] && !empty($site['ssl'])
             ? 'Issue the certificate again (SSL tab) so it also covers www.' . $domain . '.' : null;
@@ -521,6 +506,11 @@ function site_cron_save_lines(array $site, array $lines): array
 
 function site_cron_add(string $domain, string $schedule, string $command): array
 {
+    return with_file_lock('site-cron.lock', static fn() => site_cron_add_locked($domain, $schedule, $command));
+}
+
+function site_cron_add_locked(string $domain, string $schedule, string $command): array
+{
     require_once APP_ROOT . '/lib/mod_cron.php';
     $site = site_find($domain);
     if ($site === null) { return ['ok' => false, 'error' => 'Website not found.']; }
@@ -536,6 +526,11 @@ function site_cron_add(string $domain, string $schedule, string $command): array
 }
 
 function site_cron_delete(string $domain, int $index, string $expect): array
+{
+    return with_file_lock('site-cron.lock', static fn() => site_cron_delete_locked($domain, $index, $expect));
+}
+
+function site_cron_delete_locked(string $domain, int $index, string $expect): array
 {
     $site = site_find($domain);
     if ($site === null) { return ['ok' => false, 'error' => 'Website not found.']; }
@@ -592,6 +587,7 @@ function site_clone(string $sourceDomain, string $newDomain, bool $copyDatabases
     if (empty($created['ok'])) { return $created; }
     $target = site_find($newDomain);
     if ($target === null) { return ['ok' => false, 'error' => 'The new website was created but could not be found.']; }
+    $newDomain = (string) $target['domain']; // the canonical spelling the links and settings use
     [$code, $out] = $onOutput ? helper_cmd_stream('site-clone-files ' . escapeshellarg((string) $source['id']) . ' ' . escapeshellarg((string) $target['id']), $onOutput, 3600)
         : helper_cmd('site-clone-files ' . escapeshellarg((string) $source['id']) . ' ' . escapeshellarg((string) $target['id']), 3600);
     if ($code !== 0) { return ['ok' => false, 'error' => 'The site was created but copying files failed: ' . trim($out)]; }
@@ -610,7 +606,8 @@ function site_clone(string $sourceDomain, string $newDomain, bool $copyDatabases
             $step('Copying database ' . $database . ' to ' . $name);
             [$dc, $do] = db_action('clone', [$database, $name], 3600);
             if ($dc !== 0) { return ['ok' => false, 'error' => 'Files were copied, but copying database ' . $database . ' failed: ' . db_error($do, $dc)]; }
-            db_link_website($name, $newDomain);
+            $linked = db_link_website($name, $newDomain);
+            if (empty($linked['ok'])) { $step('Could not link ' . $name . ' to ' . $newDomain . ': ' . ($linked['error'] ?? '')); }
             $existing[] = $name;
             $copies[$database] = $name;
         }

@@ -216,8 +216,8 @@ function compose_save(string $name, string $content, bool $create = false): arra
         return ['ok' => false, 'error' => 'Compose file must define a top-level "services:" block.'];
     }
     $dangerous = [
-        '/^\s*privileged\s*:\s*true\s*$/mi' => 'privileged containers',
-        '/^\s*(network_mode|pid|ipc|uts|userns_mode)\s*:\s*host\s*$/mi' => 'host namespace sharing',
+        '/^\s*["\']?privileged["\']?\s*:\s*["\']?true["\']?\s*$/mi' => 'privileged containers',
+        '/^\s*["\']?(network_mode|pid|ipc|uts|userns_mode)["\']?\s*:\s*["\']?host["\']?\s*$/mi' => 'host namespace sharing',
         '#/var/run/docker\.sock#i' => 'Docker socket mounts',
         '/^\s*devices\s*:/mi' => 'host devices',
         '/^\s*cap_add\s*:/mi' => 'added Linux capabilities',
@@ -255,9 +255,15 @@ function compose_save(string $name, string $content, bool $create = false): arra
     if ($create && is_file($file)) {
         return ['ok' => false, 'error' => 'A stack with that name already exists.'];
     }
-    if (!is_dir($dir) && !@mkdir($dir, 0700, true)) {
+    $newDir = !is_dir($dir);
+    if ($newDir && !@mkdir($dir, 0700, true)) {
         return ['ok' => false, 'error' => 'Could not create the stack directory.'];
     }
+    // A refused new stack must not leave an empty entry in the list.
+    $refuse = static function (string $error) use ($newDir, $dir): array {
+        if ($newDir) { compose_rmdir($dir); }
+        return ['ok' => false, 'error' => $error];
+    };
     // Normalise line endings so YAML parsers on the docker side stay happy.
     $content = str_replace("\r\n", "\n", $content);
     // When Compose is installed, use its real parser before replacing the
@@ -266,7 +272,7 @@ function compose_save(string $name, string $content, bool $create = false): arra
     if ($bin !== null) {
         $validationFile = $dir . '/.validate-' . bin2hex(random_bytes(6)) . '.yml';
         if (file_put_contents($validationFile, $content, LOCK_EX) === false) {
-            return ['ok' => false, 'error' => 'Could not stage the Compose file for validation.'];
+            return $refuse('Could not stage the Compose file for validation.');
         }
         chmod($validationFile, 0600);
         [$validationCode, $validationOut] = helper_cmd(
@@ -275,13 +281,15 @@ function compose_save(string $name, string $content, bool $create = false): arra
         );
         unlink($validationFile);
         if ($validationCode !== 0) {
-            return ['ok' => false, 'error' => 'Compose validation failed: ' . redact_secrets(trim($validationOut))];
+            return $refuse('Compose validation failed: ' . redact_secrets(trim($validationOut)));
         }
     }
-    if (@file_put_contents($file, $content) === false) {
-        return ['ok' => false, 'error' => 'Could not write the compose file.'];
+    // Replace in one step: a full disk must not truncate a working stack's file.
+    $staged = $dir . '/.save-' . bin2hex(random_bytes(6));
+    if (@file_put_contents($staged, $content) !== strlen($content) || !@chmod($staged, 0600) || !@rename($staged, $file)) {
+        @unlink($staged);
+        return $refuse('Could not write the compose file.');
     }
-    @chmod($file, 0600);
     audit('compose.save', $name);
     return ['ok' => true, 'name' => $name];
 }
@@ -516,6 +524,16 @@ function compose_proxies(): array
     return is_array($raw) ? $raw : [];
 }
 
+/** Change the proxy list under a lock. $mutator edits it in place. */
+function compose_proxies_update(callable $mutator): bool
+{
+    return (bool) with_file_lock('proxies.lock', static function () use ($mutator): bool {
+        $proxies = compose_proxies();
+        $mutator($proxies);
+        return write_json_file(compose_proxy_file(), $proxies, 0600);
+    }, false);
+}
+
 /** Proxies belonging to one stack, as a flat list. */
 function compose_stack_proxies(string $name): array
 {
@@ -561,8 +579,9 @@ function compose_proxy_create(string $domain, string $stack, int $port): array
         }
         return ['ok' => false, 'error' => $err ?: 'Could not create the reverse proxy.'];
     }
-    $proxies[$domain] = ['stack' => $stack, 'port' => $port, 'created' => date('c')];
-    write_json_file(compose_proxy_file(), $proxies, 0600);
+    compose_proxies_update(static function (array &$proxies) use ($domain, $stack, $port): void {
+        $proxies[$domain] = ['stack' => $stack, 'port' => $port, 'created' => date('c')];
+    });
     audit('compose.proxy-create', $domain . ' -> ' . $stack . ':' . $port);
     return ['ok' => true, 'domain' => $domain, 'port' => $port];
 }
@@ -585,8 +604,7 @@ function compose_proxy_remove(string $domain): array
     if ($code !== 0) {
         return ['ok' => false, 'error' => trim($out) ?: 'Could not remove the reverse proxy.'];
     }
-    unset($proxies[$domain]);
-    write_json_file(compose_proxy_file(), $proxies, 0600);
+    compose_proxies_update(static function (array &$proxies) use ($domain): void { unset($proxies[$domain]); });
     audit('compose.proxy-remove', $domain);
     return ['ok' => true];
 }

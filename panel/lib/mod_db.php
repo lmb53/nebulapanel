@@ -205,13 +205,23 @@ function db_schema_users(): array
 
 function db_links_file(): string
 {
-    return APP_ROOT . '/data/database-links.json';
+    return DATA_DIR . '/database-links.json';
 }
 
 function db_links(): array
 {
     $links = @json_decode((string) @file_get_contents(db_links_file()), true);
     return is_array($links) ? $links : [];
+}
+
+/** Change the database → website links under a lock. $mutator edits the map in place. */
+function db_links_update(callable $mutator): bool
+{
+    return (bool) with_file_lock('database-links.lock', static function () use ($mutator): bool {
+        $before = $links = db_links();
+        $mutator($links);
+        return $links === $before || write_json_file(db_links_file(), $links);
+    }, false);
 }
 
 /** Attach a database to a tracked website for navigation and ownership UI. */
@@ -237,9 +247,9 @@ function db_link_website(string $database, string $website): array
             return ['ok' => false, 'error' => 'Website not found.'];
         }
     }
-    $links = db_links();
-    if ($website === '') { unset($links[$database]); } else { $links[$database] = $website; }
-    if (!write_json_file(db_links_file(), $links)) {
+    if (!db_links_update(static function (array &$links) use ($database, $website): void {
+        if ($website === '') { unset($links[$database]); } else { $links[$database] = $website; }
+    })) {
         return ['ok' => false, 'error' => 'Could not save the website link.'];
     }
     audit('db.link', $database . ' -> ' . ($website ?: 'none'));
@@ -326,11 +336,7 @@ function db_drop(string $name): array
         return ['ok' => false, 'error' => db_error($o, $c)];
     }
     audit('db.drop', $name);
-    $links = db_links();
-    if (isset($links[$name])) {
-        unset($links[$name]);
-        write_json_file(db_links_file(), $links);
-    }
+    db_links_update(static function (array &$links) use ($name): void { unset($links[$name]); });
     return ['ok' => true];
 }
 

@@ -73,10 +73,6 @@ function dns_txt_quote(string $value): string
     return implode(' ', $parts);
 }
 
-function dns_fqdn(string $name, string $domain): string
-{
-    return $name === '@' ? '@' : (str_ends_with($name, '.') ? $name : $name);
-}
 function dns_zone_text(string $domain, array $records, ?int $serial = null): string
 {
     $ns = dns_nameservers(); $primary = rtrim((string) ($ns[0] ?? 'ns1.' . $domain), '.') . '.';
@@ -84,7 +80,7 @@ function dns_zone_text(string $domain, array $records, ?int $serial = null): str
     $lines = ['$TTL 3600', '@ IN SOA ' . $primary . ' ' . $mailbox . ' (', '  ' . $serial . ' 3600 900 1209600 300', ')'];
     foreach ($ns as $server) $lines[] = '@ 86400 IN NS ' . rtrim($server, '.') . '.';
     foreach ($records as $record) {
-        $name = dns_fqdn((string) $record['name'], $domain); $ttl=(int)$record['ttl']; $type=(string)$record['type']; $value=(string)$record['value'];
+        $name = (string) $record['name']; $ttl=(int)$record['ttl']; $type=(string)$record['type']; $value=(string)$record['value'];
         if (in_array($type, ['CNAME','MX','NS'], true)) $value = rtrim($value, '.') . '.';
         // SRV targets are host names too: without the trailing dot BIND
         // appends the zone ("mail.example.com.example.com").
@@ -145,7 +141,21 @@ function dns_canonical_domain(string $domain): string
     return strtolower(rtrim(trim($domain), '.'));
 }
 
+/** Every zone lives in one file: serialise changes so two edits cannot undo each other. */
+function with_dns_lock(callable $callback): array
+{
+    // Reconcile the website list first: that may take the sites lock, which
+    // deleting a website holds while it waits for this one.
+    require_once APP_ROOT . '/lib/mod_sites.php';
+    sites_list();
+    return with_file_lock('dns-zones.lock', $callback, ['ok'=>false,'error'=>'Could not lock the DNS records.']);
+}
+
 function dns_record_add(string $domain, array $input): array
+{
+    return with_dns_lock(static fn() => dns_record_add_locked($domain, $input));
+}
+function dns_record_add_locked(string $domain, array $input): array
 {
     // Read and write under the same key: reading records for "Example.com"
     // but saving to "example.com" would replace the zone with one record.
@@ -154,6 +164,10 @@ function dns_record_add(string $domain, array $input): array
 }
 function dns_record_delete(string $domain, string $id): array
 {
+    return with_dns_lock(static fn() => dns_record_delete_locked($domain, $id));
+}
+function dns_record_delete_locked(string $domain, string $id): array
+{
     $domain=dns_canonical_domain($domain);
     $records=dns_zone_records($domain);$next=array_values(array_filter($records,fn($r)=>(string)($r['id']??'')!==$id));if(count($next)===count($records))return ['ok'=>false,'error'=>'Record not found.'];$res=dns_save_records($domain,$next);if(!empty($res['ok']))audit('dns.record.delete',$domain.' '.$id);return $res;
 }
@@ -161,13 +175,18 @@ function dns_record_delete(string $domain, string $id): array
 function dns_forget_zone(string $domain): void
 {
     $domain=dns_canonical_domain($domain);
-    $zones=dns_zones();if(!isset($zones[$domain]))return;unset($zones[$domain]);write_json_file(dns_store_file(),['version'=>1,'zones'=>$zones]);
+    $known=with_dns_lock(static function() use($domain):array{$zones=dns_zones();if(!isset($zones[$domain]))return ['ok'=>false];unset($zones[$domain]);return ['ok'=>write_json_file(dns_store_file(),['version'=>1,'zones'=>$zones])];});
+    if(empty($known['ok']))return;
     if(helper_available())helper_cmd('dns-zone-delete '.escapeshellarg($domain),30);
     audit('dns.zone.delete',$domain);
 }
 
 /** Replace one record (keeping its id). */
 function dns_record_update(string $domain, string $id, array $input): array
+{
+    return with_dns_lock(static fn() => dns_record_update_locked($domain, $id, $input));
+}
+function dns_record_update_locked(string $domain, string $id, array $input): array
 {
     $domain = dns_canonical_domain($domain);
     $valid = dns_validate_record($input);
@@ -234,6 +253,10 @@ function dns_templates(string $domain): array
 /** Add a template's records, replacing the apex MX/SPF records it supersedes. */
 function dns_apply_template(string $domain, string $key): array
 {
+    return with_dns_lock(static fn() => dns_apply_template_locked($domain, $key));
+}
+function dns_apply_template_locked(string $domain, string $key): array
+{
     $domain = dns_canonical_domain($domain);
     $template = dns_templates($domain)[$key] ?? null;
     if ($template === null) { return ['ok' => false, 'error' => 'Unknown template.']; }
@@ -272,6 +295,10 @@ function dns_apply_template(string $domain, string $key): array
  * lines could not be read.
  */
 function dns_import(string $domain, string $text): array
+{
+    return with_dns_lock(static fn() => dns_import_locked($domain, $text));
+}
+function dns_import_locked(string $domain, string $text): array
 {
     $domain = dns_canonical_domain($domain);
     if (strlen($text) > 262144) { return ['ok' => false, 'error' => 'The zone file is too large (256 KB at most).']; }

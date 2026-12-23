@@ -18,6 +18,25 @@ function upd_available(): bool
  */
 function upd_list(): array
 {
+    // `apt list` takes a second or more of CPU, and the health check behind
+    // every open dashboard asks twice a minute. The answer only changes when
+    // the package lists or the installed packages do.
+    $signature = '';
+    foreach (['/var/lib/dpkg/status', '/var/lib/apt/lists', '/var/lib/apt/extended_states', '/etc/apt/preferences.d'] as $path) {
+        clearstatcache(true, $path);
+        $signature .= (int) @filemtime($path) . ':';
+    }
+    $read = static fn(): array => ['for' => $signature, 'packages' => upd_list_read()];
+    $cached = cache_remember('updates-list', 900, $read);
+    if (($cached['for'] ?? '') !== $signature) {
+        cache_forget('updates-list');
+        $cached = cache_remember('updates-list', 900, $read);
+    }
+    return (array) ($cached['packages'] ?? []);
+}
+
+function upd_list_read(): array
+{
     [$code, $out] = run_cmd('apt list --upgradable 2>/dev/null');
     if ($code !== 0 || $out === '') {
         return [];

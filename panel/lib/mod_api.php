@@ -16,13 +16,17 @@ function api_tokens_save(array $tokens): bool
 
 function with_api_tokens_lock(callable $callback)
 {
-    $handle = @fopen(DATA_DIR . '/api_tokens.lock', 'c');
-    if ($handle === false || !@flock($handle, LOCK_EX)) {
-        if (is_resource($handle)) { fclose($handle); }
-        return ['ok' => false, 'error' => 'Could not lock the token store.'];
+    return with_file_lock('api_tokens.lock', $callback, ['ok' => false, 'error' => 'Could not lock the token store.']);
+}
+
+/** Is $ip one of a token's allowed addresses? IPv6 has many spellings, so compare the bytes. */
+function api_ip_allowed(string $ip, array $allowed): bool
+{
+    $packed = @inet_pton($ip);
+    foreach ($allowed as $candidate) {
+        if ($packed !== false && @inet_pton((string) $candidate) === $packed) { return true; }
     }
-    try { return $callback(); }
-    finally { @flock($handle, LOCK_UN); fclose($handle); }
+    return false;
 }
 
 function api_token_public(array $token): array
@@ -151,7 +155,7 @@ function api_token_authenticate(string $plain): bool
         if (empty($token['hash']) || !hash_equals((string) $token['hash'], $wanted)) { continue; }
         $expiry = strtotime((string) ($token['expires_at'] ?? ''));
         $allowedIps = is_array($token['allowed_ips'] ?? null) ? $token['allowed_ips'] : [];
-        if ($expiry === false || $expiry < time() || ($allowedIps && !in_array(client_ip(), $allowedIps, true))) { break; }
+        if ($expiry === false || $expiry < time() || ($allowedIps && !api_ip_allowed(client_ip(), $allowedIps))) { break; }
         $matched = ['ok' => true, 'record' => $token];
         $last = isset($token['last_used_at']) ? strtotime((string) $token['last_used_at']) : false;
         if ($last === false || time() - $last > 60) {

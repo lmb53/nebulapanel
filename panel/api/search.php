@@ -19,7 +19,7 @@ foreach (sites_stored() as $site) {
     }
 }
 $zones = @json_decode((string) @file_get_contents(DATA_DIR . '/dns-zones.json'), true);
-foreach (array_keys(is_array($zones) ? $zones : []) as $zone) {
+foreach (array_keys((array) ($zones['zones'] ?? [])) as $zone) {
     $add('dns', ['domain' => $zone], (string) $zone, 'DNS zone', 'network', 'records zone');
 }
 $mail = @json_decode((string) @file_get_contents(DATA_DIR . '/mail.json'), true);

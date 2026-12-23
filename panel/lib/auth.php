@@ -1,7 +1,8 @@
 <?php
 /**
  * Authentication: first-run setup, login, logout, guards.
- * The admin account is stored (hashed) in data/admin.json.
+ * Accounts are stored (hashed) in data/panel-users.json; data/admin.json only
+ * matters for installs that predate it.
  */
 
 function admin_file(): string
@@ -27,10 +28,14 @@ function panel_roles(): array
 
 function panel_users(): array
 {
-    $users = @json_decode((string) @file_get_contents(panel_users_file()), true);
-    if (is_array($users) && isset($users['users']) && is_array($users['users'])) {
-        return array_map('panel_user_normalize', $users['users']);
+    if (is_file(panel_users_file())) {
+        $users = @json_decode((string) @file_get_contents(panel_users_file()), true);
+        // Fail closed when the store cannot be read. Falling back to the
+        // first-run admin.json would revive an old password without its
+        // second factor (nebula-recovery reset-admin repairs a damaged store).
+        return is_array($users) && is_array($users['users'] ?? null) ? array_map('panel_user_normalize', $users['users']) : [];
     }
+    // Installs from before multiple panel users existed.
     $admin = @json_decode((string) @file_get_contents(admin_file()), true);
     if (!is_array($admin) || empty($admin['username']) || empty($admin['hash'])) { return []; }
     return [panel_user_normalize([
@@ -49,13 +54,7 @@ function panel_user_normalize(array $user): array
 
 function with_panel_users_lock(callable $callback)
 {
-    $handle = @fopen(DATA_DIR . '/panel-users.lock', 'c');
-    if ($handle === false || !@flock($handle, LOCK_EX)) {
-        if (is_resource($handle)) { fclose($handle); }
-        return ['ok' => false, 'error' => 'Could not lock the panel user store.'];
-    }
-    try { return $callback(); }
-    finally { @flock($handle, LOCK_UN); fclose($handle); }
+    return with_file_lock('panel-users.lock', $callback, ['ok' => false, 'error' => 'Could not lock the panel user store.']);
 }
 
 function save_panel_users(array $users): bool
@@ -123,6 +122,8 @@ function panel_user_create(string $username, string $password, string $role): ar
     if ((panel_roles()[$role]['assignable'] ?? true) === false) return ['ok' => false, 'error' => 'That role cannot be assigned yet.'];
     return with_panel_users_lock(function () use ($username, $password, $role): array {
         $users = panel_users();
+        // Saving over a store that could not be read would drop every account.
+        if (!$users) { return ['ok' => false, 'error' => 'The panel user store could not be read.']; }
         foreach ($users as $user) {
             if (strcasecmp((string) ($user['username'] ?? ''), $username) === 0) {
                 return ['ok' => false, 'error' => 'That username already exists.'];
@@ -262,11 +263,7 @@ function role_route_allowed(string $route, ?string $role = null): bool
 {
     $role = $role ?? current_role();
     if ($role === 'admin') return true;
-    $common = ['dashboard','services','service','logs','sysinfo','diagnostics','notifications','account'];
-    $operator = $common;
-    $developer = $common;
-    $allowed = $role === 'operator' ? $operator : ($role === 'developer' ? $developer : $common);
-    return in_array($route, $allowed, true);
+    return in_array($route, ['dashboard','services','service','logs','sysinfo','diagnostics','notifications','account'], true);
 }
 
 function api_route_owner(string $name): string
@@ -298,12 +295,12 @@ function is_setup_complete(): bool
     return is_file(panel_users_file()) || is_file(admin_file());
 }
 
-/** Create the admin account (first-run only). */
 function bootstrap_file(): string
 {
     return DATA_DIR . '/bootstrap.json';
 }
 
+/** Create the admin account (first-run only). */
 function create_admin(string $username, string $password, string $bootstrapToken = ''): array
 {
     $username = trim($username);
@@ -381,6 +378,16 @@ function login_throttle_ip(string $ip): string
 function login_ip_key(string $ip): string
 {
     return 'ip:' . hash('sha256', login_throttle_ip($ip));
+}
+
+/**
+ * The throttle key for a name typed into the sign-in form. Other checks use
+ * keys such as "mfa:1" in the same store; without this, anyone could use up
+ * an account's second-factor budget by "signing in" as that key.
+ */
+function login_form_key(string $username): string
+{
+    return str_replace(':', '_', $username);
 }
 
 function login_pair_key(string $ip, string $username): string

@@ -46,25 +46,21 @@ function history_record(bool $force = false, ?array $sample = null, ?int $now = 
 {
     $now = $now ?? time();
     $path = history_file();
-    $lock = @fopen($path . '.lock', 'c');
-    if ($lock === false || !@flock($lock, LOCK_EX)) {
-        if (is_resource($lock)) { fclose($lock); }
-        return false;
-    }
-    try {
+    $minGap = $force ? 60 : HISTORY_INTERVAL - 10;
+    // The dashboard asks on every poll; the file's age answers most of those
+    // without reading a week of samples.
+    clearstatcache(true, $path);
+    if ($sample !== null && abs($now - time()) < 5 && ($written = @filemtime($path)) && $now - $written < $minGap) { return false; }
+    return (bool) with_file_lock('metrics-history.json.lock', static function () use ($path, $now, $minGap, $sample): bool {
         $rows = history_load();
         $last = $rows ? (int) $rows[count($rows) - 1][0] : 0;
-        $minGap = $force ? 60 : HISTORY_INTERVAL - 10;
         if ($last > 0 && $now - $last < $minGap) { return false; }
         $sample = $sample ?? history_sample();
         $rows[] = [$now, $sample['cpu'] ?? null, $sample['mem'] ?? null, $sample['disk'] ?? null, $sample['load'] ?? null];
         $cutoff = $now - HISTORY_RETENTION;
         $rows = array_values(array_filter($rows, static fn($row) => (int) $row[0] >= $cutoff));
-        return write_json_file($path, $rows);
-    } finally {
-        @flock($lock, LOCK_UN);
-        fclose($lock);
-    }
+        return write_json_file($path, $rows, 0600, false);
+    }, false);
 }
 
 /** Supported chart ranges: seconds covered and bucket width. */
@@ -90,7 +86,8 @@ function history_series(string $range, ?int $now = null): array
     $bucket = $ranges[$range]['bucket'];
     $from = $now - $span;
     $buckets = [];
-    foreach (history_load() as $row) {
+    $all = history_load();
+    foreach ($all as $row) {
         $ts = (int) $row[0];
         if ($ts < $from || $ts > $now + 60) { continue; }
         $key = intdiv($ts, $bucket) * $bucket;
@@ -112,7 +109,6 @@ function history_series(string $range, ?int $now = null): array
         for ($i = 0; $i < 4; $i++) { $avg[$i] = $b['n'][$i] ? round($b['s'][$i] / $b['n'][$i], $i === 3 ? 2 : 1) : null; }
         $points[] = ['t' => $ts, 'cpu' => $avg[0], 'mem' => $avg[1], 'disk' => $avg[2], 'load' => $avg[3], 'cpu_peak' => $b['peak']];
     }
-    $all = history_load();
     return [
         'ok' => true,
         'range' => $range,

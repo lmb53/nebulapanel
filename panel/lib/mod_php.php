@@ -198,6 +198,8 @@ function php_ini_restore(string $version): array
 function php_extension_states(string $version): array
 {
     $loaded = array_map('strtolower', php_modules($version));
+    // One dpkg query for the whole catalogue instead of one per extension.
+    $packages = packages_installed(array_map(static fn($key) => "php$version-$key", array_keys(PHP_EXTENSION_CATALOG)));
     $states = [];
     foreach (PHP_EXTENSION_CATALOG as $key => $meta) {
         $installed = false;
@@ -207,8 +209,7 @@ function php_extension_states(string $version): array
             if (in_array($moduleLower, $loaded, true)) { $enabled = true; $installed = true; }
             if (is_file("/etc/php/$version/mods-available/$moduleLower.ini")) { $installed = true; }
         }
-        [$packageCode] = run_cmd('dpkg-query -W -f=' . escapeshellarg('${Status}') . ' ' . escapeshellarg("php$version-$key") . ' 2>/dev/null');
-        if ($packageCode === 0) { $installed = true; }
+        if (!empty($packages["php$version-$key"])) { $installed = true; }
         $states[] = ['key' => $key, 'label' => $meta[0], 'description' => $meta[1], 'installed' => $installed, 'enabled' => $enabled];
     }
     return $states;
@@ -251,14 +252,19 @@ function php_reload_fpm(string $version): array
     return $code === 0 ? ['ok' => true] : ['ok' => false, 'error' => trim($output) ?: 'Reload failed.'];
 }
 
-function php_support_status(string $version): array
+function php_support_status(string $version, ?int $now = null): array
 {
+    // End of active support, end of security fixes (php.net/supported-versions).
     $dates = [
-        '8.2' => ['security', '2026-12-31'], '8.3' => ['security', '2027-12-31'],
-        '8.4' => ['active', '2028-12-31'], '8.5' => ['active', '2029-12-31'],
+        '8.2' => ['2024-12-31', '2026-12-31'], '8.3' => ['2025-12-31', '2027-12-31'],
+        '8.4' => ['2026-12-31', '2028-12-31'], '8.5' => ['2027-12-31', '2029-12-31'],
     ];
-    if (!isset($dates[$version])) { return ['key' => 'eol', 'label' => 'End of life', 'until' => null]; }
-    return ['key' => $dates[$version][0], 'label' => $dates[$version][0] === 'active' ? 'Active support' : 'Security fixes', 'until' => $dates[$version][1]];
+    [$active, $security] = $dates[$version] ?? ['', ''];
+    $today = date('Y-m-d', $now ?? time());
+    if ($today > $security) { return ['key' => 'eol', 'label' => 'End of life', 'until' => null]; }
+    return $today <= $active
+        ? ['key' => 'active', 'label' => 'Active support', 'until' => $security]
+        : ['key' => 'security', 'label' => 'Security fixes', 'until' => $security];
 }
 
 /**
@@ -292,14 +298,15 @@ function php_version_summaries(): array
     require_once APP_ROOT . '/lib/mod_sites.php';
     $sites = sites_list();
     $summaries = [];
+    $states = service_states(array_map(static fn($version) => "php$version-fpm", php_installed_versions()));
     foreach (php_installed_versions() as $version) {
         $used = array_values(array_filter($sites, fn($site) => ($site['php'] ?? '') === $version));
-        [$code, $memory] = run_cmd('systemctl show ' . escapeshellarg("php$version-fpm") . ' -p MemoryCurrent --value 2>/dev/null');
+        $memory = (string) ($states["php$version-fpm"]['MemoryCurrent'] ?? '');
         $summaries[] = [
             'version' => $version,
             'full' => php_full_version($version),
             'status' => service_status("php$version-fpm"),
-            'memory' => $code === 0 && ctype_digit(trim($memory)) ? (int) trim($memory) : 0,
+            'memory' => ctype_digit($memory) ? (int) $memory : 0,
             'sites' => count($used),
             'support' => php_support_status($version),
             'default' => $version === php_default_version(),
@@ -328,8 +335,10 @@ function php_fpm_pools(string $version): array
 function php_composer_version(): string
 {
     if (!has_cmd('composer')) { return ''; }
-    [$code, $output] = run_cmd('composer --version --no-ansi 2>/dev/null', 10);
-    return $code === 0 ? trim($output) : '';
+    return (string) cache_remember('composer-version', 3600, static function (): string {
+        [$code, $output] = run_cmd('composer --version --no-ansi 2>/dev/null', 10);
+        return $code === 0 ? trim($output) : '';
+    });
 }
 
 function php_composer_install(?callable $onOutput = null): array

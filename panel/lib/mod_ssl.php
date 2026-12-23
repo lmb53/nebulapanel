@@ -19,6 +19,13 @@ function ssl_certbot_available(): bool
     return has_cmd('certbot') && helper_available();
 }
 
+/** Forget remembered certificate listings after a change. */
+function ssl_cache_forget(): void
+{
+    cache_forget('ssl-expiry');
+    cache_forget('cert-list');
+}
+
 /** Validate a certificate name / domain. */
 function ssl_domain_ok($d): bool
 {
@@ -71,8 +78,10 @@ function ssl_list(): array
     if (!ssl_certbot_available()) {
         return ['ok' => true, 'certs' => ssl_custom_list()];
     }
-    [$c, $o] = helper_cmd('cert-list');
+    // certbot takes a second or more to start, and every website page asks.
+    [$c, $o] = cache_remember('cert-list', 300, static fn(): array => array_slice(helper_cmd('cert-list'), 0, 2));
     if ($c !== 0) {
+        cache_forget('cert-list');
         return ['ok' => false, 'error' => trim($o) ?: 'cert-list failed', 'certs' => []];
     }
 
@@ -104,6 +113,8 @@ function ssl_list(): array
             $raw = trim($m[1]);
             if (preg_match('/VALID:\s*(\d+)\s*day/i', $raw, $dm)) {
                 $days = (int) $dm[1];
+            } elseif (preg_match('/VALID:\s*\d+\s*(hour|min|sec)/i', $raw)) {
+                $days = 0; // certbot switches to hours on the last day
             }
             $valid = (stripos($raw, 'INVALID') === false && stripos($raw, 'EXPIRED') === false);
             $expiry = trim((string) preg_replace('/\s*\(.*\)\s*$/', '', $raw));
@@ -181,7 +192,7 @@ function ssl_upload(string $domain, string $certificate, string $privateKey, str
     foreach ($sites as &$site) { if (($site['domain'] ?? '') === $domain) { $site['ssl'] = true; } }
     unset($site); sites_save($sites);
     audit('ssl.upload', $domain);
-    cache_forget('ssl-expiry');
+    ssl_cache_forget();
     return ['ok' => true];
 }
 
@@ -196,11 +207,18 @@ function ssl_issue(string $domain, string $email = '', ?callable $onOutput = nul
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'Invalid email.'];
     }
-    $args = 'site-ssl ' . escapeshellarg($domain) . ($email !== '' ? (' ' . escapeshellarg($email)) : '');
+    // Cover www too when the website answers to it, or the new certificate
+    // would replace one that did.
+    require_once APP_ROOT . '/lib/mod_sites.php';
+    $withWww = false;
+    foreach (sites_stored() as $stored) {
+        if (($stored['domain'] ?? '') === $domain) { $withWww = !empty(site_settings($stored)['www']); break; }
+    }
+    $args = 'site-ssl ' . escapeshellarg($domain) . ' ' . escapeshellarg($email) . ($withWww ? ' www' : '');
     if ($onOutput) { $onOutput('==> Requesting a certificate for ' . $domain . " from Let's Encrypt\n", 'stdout'); }
     [$c, $o] = $onOutput ? helper_cmd_stream($args, $onOutput, 300) : helper_cmd($args, 300);
     audit('ssl.issue', $domain);
-    cache_forget('ssl-expiry');
+    ssl_cache_forget();
     if ($c !== 0) {
         return ['ok' => false, 'error' => trim($o) ?: 'site-ssl failed'];
     }
@@ -218,7 +236,7 @@ function ssl_renew(string $name = '', ?callable $onOutput = null): array
     if ($onOutput) { $onOutput('==> Renewing ' . ($name !== '' ? $name : 'all eligible certificates') . "\n", 'stdout'); }
     [$c, $o] = $onOutput ? helper_cmd_stream($args, $onOutput, 600) : helper_cmd($args, 300);
     audit('ssl.renew', $name);
-    cache_forget('ssl-expiry');
+    ssl_cache_forget();
     if ($c !== 0) {
         return ['ok' => false, 'error' => trim($o) ?: 'cert-renew failed'];
     }
@@ -236,7 +254,7 @@ function ssl_delete(string $name): array
     foreach (ssl_custom_list() as $item) { if (($item['name'] ?? '') === $name) { $custom = true; break; } }
     [$c, $o] = helper_cmd(($custom ? 'cert-custom-delete ' : 'cert-delete ') . escapeshellarg($name));
     audit('ssl.delete', $name);
-    cache_forget('ssl-expiry');
+    ssl_cache_forget();
     if ($c !== 0) {
         return ['ok' => false, 'error' => trim($o) ?: 'cert-delete failed'];
     }

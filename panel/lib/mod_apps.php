@@ -38,15 +38,30 @@ function unit_exists(string $unit): bool
     return false;
 }
 
+/**
+ * Which of these packages are installed: [name => bool], from one dpkg query.
+ * A removed package that left its configuration behind does not count.
+ */
+function packages_installed(array $packages): array
+{
+    $installed = array_fill_keys($packages, false);
+    if (!$installed) { return []; }
+    // The exit code only says that some name was unknown; the output is right.
+    [, $out] = run_cmd('dpkg-query -W -f=' . escapeshellarg('${Package}\t${Status}\n') . ' '
+        . implode(' ', array_map('escapeshellarg', array_keys($installed))) . ' 2>/dev/null');
+    foreach (explode("\n", $out) as $line) {
+        [$name, $status] = array_pad(explode("\t", $line, 2), 2, '');
+        if (isset($installed[$name]) && $status === 'install ok installed') { $installed[$name] = true; }
+    }
+    return $installed;
+}
+
 /** Authoritative install check via dpkg (used on the catalog page). */
 function app_installed(string $key): bool
 {
-    $c = app_catalog()[$key] ?? null;
-    if (!$c) {
-        return false;
-    }
-    [$code] = run_cmd('dpkg -s ' . escapeshellarg($c['pkg']) . ' 2>/dev/null | grep -q "Status: install ok installed"');
-    return $code === 0;
+    static $known = null;
+    $known ??= packages_installed(array_column(app_catalog(), 'pkg'));
+    return $known[app_catalog()[$key]['pkg'] ?? ''] ?? false;
 }
 
 function app_install(string $key, ?callable $onOutput = null): array

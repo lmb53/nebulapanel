@@ -43,13 +43,13 @@ function mail_save(array $state): bool
 
 function with_mail_state_lock(callable $callback)
 {
-    $handle = @fopen(DATA_DIR . '/mail-state.lock', 'c');
-    if ($handle === false || !@flock($handle, LOCK_EX)) {
-        if (is_resource($handle)) fclose($handle);
-        return ['ok'=>false,'error'=>'Could not lock mail state.'];
-    }
-    try { return $callback(); }
-    finally { @flock($handle,LOCK_UN);fclose($handle); }
+    return with_file_lock('mail-state.lock', $callback, ['ok'=>false,'error'=>'Could not lock mail state.']);
+}
+
+/** Merge top-level fields into the mail state (null removes one) without losing concurrent edits. */
+function mail_set_fields(array $fields): bool
+{
+    return with_mail_state_lock(static fn(): bool => mail_save(array_filter(array_merge(mail_state(), $fields), static fn($v) => $v !== null))) === true;
 }
 
 /** Ordered list of configured mail domains. */
@@ -157,7 +157,12 @@ function mail_stats(int $days = 30): array
     if (!helper_available()) {
         return ['ok' => false, 'error' => 'Privileged helper not installed. Re-run install.sh.'];
     }
-    [$code, $raw] = helper_cmd('mail-stats ' . $days, 120);
+    // A busy server's log is larger than the capture limit, which would keep
+    // the oldest part and lose the most recent days: collect it here instead.
+    $raw = '';
+    [$code] = helper_cmd_stream('mail-stats ' . $days, static function (string $chunk) use (&$raw): void {
+        if (strlen($raw) < 33554432) { $raw .= $chunk; }
+    }, 120);
     if ($code !== 0) {
         $err = trim($raw);
         if (stripos($err, 'unknown command') !== false) {
@@ -239,14 +244,10 @@ function mail_stats(int $days = 30): array
                 }
             } elseif ($status === 'bounced' || $status === 'expired') {
                 $out['totals']['bounced']++;
-                if (count($recent) < 40) {
-                    $recent[] = ['time' => $ts ? date('Y-m-d H:i', $ts) : '', 'kind' => 'bounced', 'address' => $to, 'detail' => mail_log_reason($line)];
-                }
+                $recent[] = ['time' => $ts ? date('Y-m-d H:i', $ts) : '', 'kind' => 'bounced', 'address' => $to, 'detail' => mail_log_reason($line)];
             } elseif ($status === 'deferred') {
                 $out['totals']['deferred']++;
-                if (count($recent) < 40) {
-                    $recent[] = ['time' => $ts ? date('Y-m-d H:i', $ts) : '', 'kind' => 'deferred', 'address' => $to, 'detail' => mail_log_reason($line)];
-                }
+                $recent[] = ['time' => $ts ? date('Y-m-d H:i', $ts) : '', 'kind' => 'deferred', 'address' => $to, 'detail' => mail_log_reason($line)];
             }
             continue;
         }
@@ -254,7 +255,7 @@ function mail_stats(int $days = 30): array
         if (stripos($line, 'NOQUEUE: reject') !== false || stripos($line, 'reject: RCPT') !== false) {
             $out['totals']['rejected']++;
             $bump('rejected');
-            if (count($recent) < 40 && preg_match('/to=<([^>]*)>/', $line, $m)) {
+            if (preg_match('/to=<([^>]*)>/', $line, $m)) {
                 $recent[] = ['time' => $ts ? date('Y-m-d H:i', $ts) : '', 'kind' => 'rejected', 'address' => strtolower($m[1]), 'detail' => mail_log_reason($line)];
             }
             continue;
@@ -282,7 +283,7 @@ function mail_stats(int $days = 30): array
     $out['top_recipients'] = $top($recipients);
     $out['timeline'] = array_values($buckets);
     usort($out['mailboxes'], fn($a, $b) => $b['bytes'] <=> $a['bytes']);
-    $out['recent'] = $recent;
+    $out['recent'] = array_reverse(array_slice($recent, -40)); // the log is oldest first
     if ($out['totals']['sent'] + $out['totals']['received'] === 0) {
         $out['warning'] = 'No delivery activity found in the mail log yet' . ($out['source'] !== '' ? ' (' . $out['source'] . ')' : '') . '.';
     }
@@ -351,9 +352,7 @@ function mail_setup(string $hostname, string $certEmail = '', ?callable $onOutpu
     audit('mail.setup');
     // Record the hostname so later steps (webmail) use the name that actually
     // has a certificate rather than re-deriving one from the running MTA.
-    $state = mail_state();
-    $state['hostname'] = $hostname;
-    mail_save($state);
+    mail_set_fields(['hostname' => $hostname]);
     // Push whatever is already configured so the maps exist immediately.
     mail_apply();
     return ['ok' => true];
@@ -382,7 +381,8 @@ function mail_apply(): array
         if ($email !== '' && is_array($reply) && !empty($reply['enabled'])
             && (empty($reply['until']) || strtotime((string) $reply['until'] . ' 23:59:59') >= time())) {
             $replies[] = $email . "\t" . base64_encode((string) ($reply['subject'] ?? '')) . "\t"
-                . base64_encode((string) ($reply['body'] ?? '')) . "\t" . max(1, min(30, (int) ($reply['days'] ?? 1)));
+                . base64_encode((string) ($reply['body'] ?? '')) . "\t" . max(1, min(30, (int) ($reply['days'] ?? 1)))
+                . (empty($reply['until']) ? '' : "\t" . $reply['until']);
         }
     }
     $aliases = [];
@@ -793,6 +793,11 @@ function mail_dns_publish(string $domain): array
     if (!in_array($domain, $managed, true)) {
         return ['ok' => false, 'error' => 'This domain is not a panel-managed DNS zone. Add the records at your DNS provider instead — they are shown on this page.'];
     }
+    return with_dns_lock(static fn() => mail_dns_publish_locked($domain));
+}
+
+function mail_dns_publish_locked(string $domain): array
+{
     $records = dns_zone_records($domain);
     // Drop any prior mail-related records we are about to re-add.
     $isMailRecord = static function (array $r): bool {
@@ -801,6 +806,8 @@ function mail_dns_publish(string $domain): array
         $value = (string) ($r['value'] ?? '');
         if ($type === 'MX') return true;
         if ($type === 'A' && $name === 'mail') return true;
+        // Autodiscovery records: left in place, a second publish failed on duplicates.
+        if ($type === 'SRV' && in_array($name, ['_submissions._tcp', '_submission._tcp', '_imaps._tcp', '_pop3s._tcp'], true)) return true;
         if ($type === 'TXT' && ($name === '_dmarc' || str_ends_with($name, '._domainkey'))) return true;
         if ($type === 'TXT' && $name === '@' && stripos($value, 'v=spf1') === 0) return true;
         return false;
@@ -911,10 +918,8 @@ function mail_webmail_install(string $kind = 'roundcube', ?callable $onOutput = 
         return ['ok' => false, 'error' => $err ?: (mail_webmail_label($kind) . ' install failed.')];
     }
     $url = '/' . $name . '/';
-    $state = mail_state();
-    $state['webmail'] = ['kind' => $kind, 'dir' => $target, 'url' => $url, 'installed_at' => date('c')];
-    unset($state['roundcube']); // migrate off the legacy key
-    if (!mail_save($state)) {
+    // (null: migrate off the legacy key)
+    if (!mail_set_fields(['webmail' => ['kind' => $kind, 'dir' => $target, 'url' => $url, 'installed_at' => date('c')], 'roundcube' => null])) {
         helper_cmd('webmail-remove ' . escapeshellarg($target));
         return ['ok' => false, 'error' => 'Could not save webmail state.'];
     }
@@ -938,10 +943,7 @@ function mail_webmail_remove(): array
             return ['ok' => false, 'error' => trim($out) ?: 'Could not remove webmail.'];
         }
     }
-    $state = mail_state();
-    $state['webmail'] = null;
-    $state['roundcube'] = null;
-    mail_save($state);
+    mail_set_fields(['webmail' => null, 'roundcube' => null]);
     audit('mail.webmail.remove', (string) ($w['kind'] ?? ''));
     return ['ok' => true];
 }

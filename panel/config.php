@@ -3,7 +3,7 @@
  * Nebula Panel — configuration
  * Edit these values for your server. Everything here is safe to keep in git
  * EXCEPT nothing sensitive lives here — the admin password is created at
- * first-run setup and stored (hashed) under data/admin.json.
+ * first-run setup and stored (hashed) under data/panel-users.json.
  */
 
 $forceHttpsEnv = getenv('NEBULA_FORCE_HTTPS');

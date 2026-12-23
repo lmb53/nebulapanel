@@ -294,14 +294,39 @@ function action_out(array $res): void
     json_out($res, !empty($res['ok']) ? 200 : 400);
 }
 
+/**
+ * Run $callback while holding an exclusive lock on data/<name>, so requests
+ * that read, change and save the same file cannot undo each other's change.
+ * Re-entrant within one process. When the lock cannot be taken, $locked is
+ * returned (an error result by default) and $callback does not run.
+ */
+function with_file_lock(string $name, callable $callback, $locked = ['ok' => false, 'error' => 'Could not lock the panel state. Check data/ permissions.'])
+{
+    static $held = [];
+    if (isset($held[$name])) { return $callback(); }
+    $handle = @fopen(DATA_DIR . '/' . $name, 'c');
+    if ($handle === false || !@flock($handle, LOCK_EX)) {
+        if (is_resource($handle)) { fclose($handle); }
+        return $locked;
+    }
+    $held[$name] = true;
+    try {
+        return $callback();
+    } finally {
+        unset($held[$name]);
+        @flock($handle, LOCK_UN);
+        fclose($handle);
+    }
+}
+
 /** Safely replace a JSON file in-place, never exposing a partial write. */
-function write_json_file(string $path, array $data, int $mode = 0600): bool
+function write_json_file(string $path, array $data, int $mode = 0600, bool $pretty = true): bool
 {
     $dir = dirname($path);
     if (!is_dir($dir) && !@mkdir($dir, 0700, true)) {
         return false;
     }
-    $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    $json = json_encode($data, ($pretty ? JSON_PRETTY_PRINT : 0) | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     if ($json === false) {
         return false;
     }
@@ -768,7 +793,8 @@ function redact_secrets(string $value): string
     $value = preg_replace('#(https?://)[^/@\s:]+:[^/@\s]+@#i', '$1[redacted]@', $value) ?? $value;
     $value = preg_replace('/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]+/i', '$1 [redacted]', $value) ?? $value;
     $value = preg_replace('/\b(authorization|cookie)\s*[:=]\s*[^\r\n]+/i', '$1=[redacted]', $value) ?? $value;
-    $value = preg_replace('/\b(password|passwd|token|secret)\s*[:=]\s*[^\s,;]+/i', '$1=[redacted]', $value) ?? $value;
+    // Also prefixed names (DB_PASSWORD=, smtp-token:) and quoted JSON keys.
+    $value = preg_replace('/\b([A-Za-z0-9_-]*(?:password|passwd|token|secret|api_?key))(["\']?)\s*[:=]\s*(?:"[^"]*"|\'[^\']*\'|[^\s,;]+)/i', '$1$2=[redacted]', $value) ?? $value;
     return $value;
 }
 

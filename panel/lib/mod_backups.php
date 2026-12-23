@@ -182,18 +182,17 @@ function backup_verify(string $file): array
     };
     [$code, , $err] = run_cmd_stream('tar -tzf ' . escapeshellarg($abs), static function (string $chunk, string $channel) use (&$pending, $inspect): void {
         if ($channel !== 'stdout') { return; }
-        $pending .= $chunk;
-        while (($newline = strpos($pending, "\n")) !== false) {
-            $inspect(substr($pending, 0, $newline));
-            $pending = substr($pending, $newline + 1);
-        }
-    }, 300);
+        $lines = explode("\n", $pending . $chunk);
+        $pending = (string) array_pop($lines);
+        foreach ($lines as $line) { $inspect($line); }
+    }, 1800);
     $inspect($pending);
     audit('backup.verify', basename($abs) . ' (exit ' . $code . ', entries ' . $entries . ')');
     if ($code !== 0) {
         return ['ok' => false, 'error' => trim($err) ?: 'Archive integrity check failed.'];
     }
-    if ($entries > 100000) return ['ok'=>false,'error'=>'Archive exceeds the 100,000-entry safety limit.'];
+    // Same limit as the helper's site-restore.
+    if ($entries > 2000000) return ['ok'=>false,'error'=>'Archive exceeds the 2,000,000-entry safety limit.'];
     if ($unsafe) {
         return ['ok'=>false,'error'=>'Archive contains an unsafe path.'];
     }
@@ -260,9 +259,9 @@ function backup_restore(string $file, bool $restoreFiles, array $databases, ?str
     if ($databases) {
         // A restored database belongs to the site it was restored into.
         require_once APP_ROOT . '/lib/mod_db.php';
-        $links = db_links();
-        foreach ($databases as $database) { $links[$database] = (string) $site['domain']; }
-        write_json_file(db_links_file(), $links);
+        db_links_update(static function (array &$links) use ($databases, $site): void {
+            foreach ($databases as $database) { $links[$database] = (string) $site['domain']; }
+        });
     }
     return ['ok' => true, 'safety_backup' => $safety['file'] ?? null, 'domain' => $site['domain']];
 }
@@ -395,6 +394,17 @@ function backup_schedule_run(?callable $onOutput = null, ?int $now = null): arra
         $res['error'] = 'Backups failed for ' . implode(', ', array_column($failed, 'domain')) . ': ' . $failed[0]['error'];
     }
     return $res;
+}
+
+/** Remove half-written archives and off-site temporaries left by an interrupted run. */
+function backup_prune_partials(): int
+{
+    $removed = 0;
+    foreach (glob(backup_store() . '/.*') ?: [] as $file) {
+        if (preg_match('/^\.(offsite-[a-f0-9]{12}\.(enc|tar\.gz)|[A-Za-z0-9_.-]+\.tar\.gz\.tmp)$/', basename($file))
+            && is_file($file) && time() - (int) @filemtime($file) > 86400 && @unlink($file)) { $removed++; }
+    }
+    return $removed;
 }
 
 /** Keep the newest $keep scheduled archives per site; manual ones are never pruned. */

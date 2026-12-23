@@ -33,6 +33,11 @@ function log_sources(): array
 /** Read a log source, returning up to $lines (clamped 10..2000) lines of text. */
 function log_read(string $id, int $lines): string
 {
+    // The live tail re-reads every few seconds: record that a log was opened,
+    // not every refresh, or the audit log fills up with them.
+    $record = static function (string $detail): void {
+        if (($_SERVER['HTTP_X_NEBULA_BACKGROUND'] ?? '') !== '1') { audit('log.read', $detail); }
+    };
     $lines = max(10, min(2000, $lines));
     $allowed = array_column(log_sources(), 'id');
     if (!in_array($id, $allowed, true)) {
@@ -43,14 +48,14 @@ function log_read(string $id, int $lines): string
     if (strpos($id, 'unit:') === 0) {
         $unit = substr($id, 5);
         [$code, $out] = helper_cmd('log-read-unit ' . escapeshellarg($unit) . ' ' . $lines, 15);
-        audit('log.read', $id . ' exit=' . $code);
+        $record($id . ' exit=' . $code);
         return log_redact(substr($out, 0, 1024 * 1024));
     }
 
     if (strpos($id, 'file:') === 0) {
         $path = substr($id, 5);
         [$code, $out] = helper_cmd('log-read-file ' . escapeshellarg($path) . ' ' . $lines, 15);
-        audit('log.read', $id . ' exit=' . $code);
+        $record($id . ' exit=' . $code);
         return log_redact(substr($out, 0, 1024 * 1024));
     }
 
@@ -60,7 +65,6 @@ function log_read(string $id, int $lines): string
 function log_redact(string $text): string
 {
     $text = redact_secrets($text);
-    $text = preg_replace('/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]+/i', '$1 [redacted]', $text) ?? $text;
     $text = preg_replace('/\b(mysql|postgres(?:ql)?):\/\/[^@\s]+@/i', '$1://[redacted]@', $text) ?? $text;
     return $text;
 }

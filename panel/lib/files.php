@@ -167,7 +167,7 @@ function fm_site_labels(): array
     global $config;
     $labels = [];
     $root = realpath(rtrim((string) ($config['sites_root'] ?? '/srv/nebula/sites'), '/'));
-    $file = APP_ROOT . '/data/sites.json';
+    $file = DATA_DIR . '/sites.json';
     if ($root === false || !is_file($file)) {
         return $labels;
     }
@@ -365,13 +365,9 @@ function fm_owner(string $abs): string
     if ($uid === false) {
         return '?';
     }
-    if (function_exists('posix_getpwuid')) {
-        $info = @posix_getpwuid($uid);
-        if (is_array($info) && isset($info['name'])) {
-            return (string) $info['name'];
-        }
-    }
-    return (string) $uid;
+    // A folder's entries nearly always share an owner; look each up once.
+    static $names = [];
+    return $names[$uid] ??= (string) ((function_exists('posix_getpwuid') ? (@posix_getpwuid($uid) ?: []) : [])['name'] ?? $uid);
 }
 
 /** Group name for an absolute path. Falls back to numeric gid. */
@@ -381,13 +377,8 @@ function fm_group(string $abs): string
     if ($gid === false) {
         return '?';
     }
-    if (function_exists('posix_getgrgid')) {
-        $info = @posix_getgrgid($gid);
-        if (is_array($info) && isset($info['name'])) {
-            return (string) $info['name'];
-        }
-    }
-    return (string) $gid;
+    static $names = [];
+    return $names[$gid] ??= (string) ((function_exists('posix_getgrgid') ? (@posix_getgrgid($gid) ?: []) : [])['name'] ?? $gid);
 }
 
 /** File-manager pins and history live in panel-private data/. */
@@ -509,8 +500,12 @@ function fm_compress(array $paths, string $destDir, string $name): array
     if (file_exists($target)) {
         return ['ok' => false, 'error' => 'An archive with that name already exists.'];
     }
+    $paths = array_values(array_unique($paths));
+    if (count($paths) > 100) {
+        return ['ok' => false, 'error' => 'Select at most 100 items, or put them in one folder and compress that.'];
+    }
     $rels = [];
-    foreach (array_slice(array_values(array_unique($paths)), 0, 100) as $rel) {
+    foreach ($paths as $rel) {
         $abs = fm_resolve((string) $rel);
         if ($abs === null || $abs === fm_root() || fm_path_protected($abs)) {
             return ['ok' => false, 'error' => 'One of the selected paths is not allowed.'];
@@ -1059,7 +1054,9 @@ function fm_trash_restore(string $id): array
         return ['ok' => false, 'error' => 'The original folder “' . ($parentRel ?: '/') . '” no longer exists. Recreate it, then restore again.'];
     }
     $name = basename($rel);
-    if (!fm_valid_name($name)) { return ['ok' => false, 'error' => 'The trashed item has an invalid name.']; }
+    // The name comes from the panel's own record of an entry that existed; it
+    // need not meet the rules for new names (a site may have created "a$b").
+    if (in_array($name, ['', '.', '..'], true)) { return ['ok' => false, 'error' => 'The trashed item has an invalid name.']; }
     $target = $parent . '/' . $name;
     if (file_exists($target) || is_link($target)) {
         // Keep the extension after the suffix ("a (restored).txt"), but treat
@@ -1269,6 +1266,12 @@ function fm_upload_prune(): int
             @unlink($meta);
             $removed++;
         }
+    }
+    // Complete files nobody used: a database dump uploaded but never imported,
+    // or a save interrupted before the helper installed it.
+    foreach (glob(DATA_DIR . '/file-staging/*') ?: [] as $file) {
+        if (preg_match('/^[a-f0-9]{32}$/', basename($file)) && !is_file($file . '.json')
+            && time() - (int) @filemtime($file) > 86400 && @unlink($file)) { $removed++; }
     }
     return $removed;
 }

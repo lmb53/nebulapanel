@@ -10,8 +10,11 @@
 
 require __DIR__ . '/lib/bootstrap.php';
 
+// Parameters are used as strings throughout; "?path[]=x" is not a valid one.
+$_GET = array_filter($_GET, 'is_string');
+$_POST = array_filter($_POST, 'is_string');
 $route = $_GET['r'] ?? 'dashboard';
-$method = $_SERVER['REQUEST_METHOD'];
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 // --------------------------------------------------------------------------
 // Public routes (no auth): setup + login + logout
@@ -55,7 +58,7 @@ switch ($route) {
         if ($method === 'POST') {
             csrf_check();
             $loginName = (string) ($_POST['username'] ?? '');
-            $retry = reserve_login_attempt(null, $loginName);
+            $retry = reserve_login_attempt(null, login_form_key($loginName));
             if ($retry > 0) {
                 http_response_code(429);
                 header('Retry-After: ' . $retry);

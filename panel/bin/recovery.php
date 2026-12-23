@@ -58,14 +58,21 @@ try {
     }
     $hash = password_hash($password, PASSWORD_ARGON2ID, ['memory_cost'=>65536,'time_cost'=>4,'threads'=>2]);
     if ($hash === false) throw new RuntimeException('Password hashing failed.');
+    // The panel may be saving a sign-in at this moment.
+    $lock = @fopen($data . '/panel-users.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX)) throw new RuntimeException('Could not lock the panel user store.');
+    if ($dataOwner > 0) { @chown($data . '/panel-users.lock', $dataOwner); @chgrp($data . '/panel-users.lock', $dataGroup); }
     $path = $data . '/panel-users.json';
     $stored = json_decode((string) @file_get_contents($path), true);
     $users = is_array($stored['users'] ?? null) ? $stored['users'] : [];
     $index = null;
+    // The account of that name, else the first administrator (who is renamed):
+    // two accounts must never end up sharing a name.
     foreach ($users as $i=>$user) {
-        if (($user['role']??'') === 'admin') { $index=$i; break; }
+        if (strcasecmp((string)($user['username']??''), $username) === 0) { $index=$i; break; }
+        if ($index === null && ($user['role']??'') === 'admin') { $index=$i; }
     }
-    $record = $index === null ? ['id'=>1,'created'=>date('c')] : $users[$index];
+    $record = $index === null ? ['id'=>max(array_merge([0], array_map(static fn($u) => (int) ($u['id'] ?? 0), $users))) + 1,'created'=>date('c')] : $users[$index];
     $record['username']=$username;$record['hash']=$hash;$record['role']='admin';$record['enabled']=true;
     $record['session_version']=max(1,(int)($record['session_version']??1))+1;$record['updated']=date('c');
     // A reset is how an administrator locked out of their authenticator gets back in.

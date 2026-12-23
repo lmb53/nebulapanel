@@ -8,7 +8,7 @@
 /** Path to the state file. */
 function pma_file(): string
 {
-    return APP_ROOT . '/data/pma.json';
+    return DATA_DIR . '/pma.json';
 }
 
 /** Decoded state array, or null if none. */
@@ -47,13 +47,7 @@ function pma_save(array $state): bool
 
 function with_pma_lock(callable $callback)
 {
-    $handle = @fopen(DATA_DIR . '/pma.lock', 'c');
-    if ($handle === false || !@flock($handle, LOCK_EX)) {
-        if (is_resource($handle)) fclose($handle);
-        return ['ok'=>false,'error'=>'Could not lock phpMyAdmin state.'];
-    }
-    try { return $callback(); }
-    finally { @flock($handle, LOCK_UN); fclose($handle); }
+    return with_file_lock('pma.lock', $callback, ['ok' => false, 'error' => 'Could not lock phpMyAdmin state.']);
 }
 
 function pma_signon_url(): string
@@ -293,7 +287,8 @@ function pma_remove(): array
         return ['ok' => true];
     }
     require_once APP_ROOT . '/lib/mod_db.php';
-    foreach ((array) ($s['accounts'] ?? []) as $account) {
+    // Each database opened in phpMyAdmin got its own account; none may outlive it.
+    foreach ((array) (db_users()['users'] ?? []) as $account) {
         $user = (string) ($account['user'] ?? '');
         if (preg_match('/^nebula_pma_[a-f0-9]{12}$/', $user)) {
             db_action('user-drop', [$user, 'localhost']);

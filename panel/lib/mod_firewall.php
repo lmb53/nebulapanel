@@ -25,9 +25,8 @@ function fw_status(): array
     return ['ok' => true, 'active' => $active, 'rules' => $rules];
 }
 
-/** Add a rule. $action allow|deny|reject; $port service name or number; $proto tcp|udp|any. */
 /**
- * Add a UFW rule. $port is a number, a range "8000:8100" or a UFW service
+ * Add a UFW rule. $action is allow|deny|reject, $proto tcp|udp|any. $port is a number, a range "8000:8100" or a UFW service
  * name; $from optionally limits the rule to one address or network (CIDR).
  * Rules that would block SSH or the panel itself for everyone are refused.
  */
@@ -120,8 +119,8 @@ function fw_delete(int $num, string $expect = '', bool $force = false): array
     if ($num < 1) {
         return ['ok' => false, 'error' => 'Invalid rule number.'];
     }
+    $status = !$force || $expect !== '' ? fw_status() : [];
     if (!$force) {
-        $status = fw_status();
         foreach ((array) ($status['rules'] ?? []) as $rule) {
             if ((int) $rule['num'] === $num && fw_rule_protects_access((string) $rule['raw'])) {
                 return ['ok' => false, 'needs_force' => true, 'conflict' => true,
@@ -130,7 +129,6 @@ function fw_delete(int $num, string $expect = '', bool $force = false): array
         }
     }
     if ($expect !== '') {
-        $status = fw_status();
         if (empty($status['ok'])) {
             return ['ok' => false, 'error' => (string) ($status['error'] ?? 'Could not read the firewall rules.')];
         }

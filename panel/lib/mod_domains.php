@@ -13,12 +13,17 @@ function domain_server_ips(): array
     return array_values(array_unique($ips));
 }
 
-function domain_dns_records(string $domain): array
+/** Public DNS records of a domain, remembered for a minute. */
+function domain_dns_records(string $domain, ?int $types = null): array
 {
     if (!sv_domain_ok($domain) || !function_exists('dns_get_record')) { return []; }
-    $types = DNS_A | DNS_AAAA | DNS_CNAME | DNS_MX | DNS_NS | DNS_TXT;
-    $records = @dns_get_record($domain, $types);
-    return is_array($records) ? $records : [];
+    $types ??= DNS_A | DNS_AAAA | DNS_CNAME | DNS_MX | DNS_NS | DNS_TXT;
+    return (array) cache_remember('public-dns-' . $types . '-' . md5(strtolower($domain)), 60, static function () use ($domain, $types): array {
+        // The resolver's default is 5 s, twice, for each server and type.
+        if (getenv('RES_OPTIONS') === false) { putenv('RES_OPTIONS=timeout:2 attempts:1'); }
+        $records = @dns_get_record($domain, $types);
+        return is_array($records) ? $records : [];
+    });
 }
 
 function domain_record_value(array $record): string
