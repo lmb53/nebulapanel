@@ -51,18 +51,15 @@ function job_save(array $job): bool
 /** Merge fields into a job record under a lock (the worker and readers race). */
 function job_update(string $id, array $fields): ?array
 {
-    $lock = @fopen(job_path($id, '.lock'), 'c');
-    if ($lock === false || !@flock($lock, LOCK_EX)) { if (is_resource($lock)) { fclose($lock); } return null; }
-    try {
+    if (!job_id_ok($id)) { return null; }
+    jobs_dir();
+    return with_file_lock('jobs/' . $id . '.lock', static function () use ($id, $fields): ?array {
         $job = job_load($id);
         if ($job === null) { return null; }
         $job = array_merge($job, $fields);
         job_save($job);
         return $job;
-    } finally {
-        @flock($lock, LOCK_UN);
-        fclose($lock);
-    }
+    }, null);
 }
 
 /** A short human title for the jobs list: "Backups · restore". */
@@ -109,6 +106,10 @@ function job_start(string $endpoint, array $body): array
         || (function_exists('is_api_token_authenticated') && is_api_token_authenticated() && !api_token_scope_allows($endpoint, 'POST'))) {
         return ['ok' => false, 'error' => 'Your role does not have permission for this action.', 'forbidden' => true];
     }
+    // Results are kept on disk for a week; this one is a secret.
+    if ($endpoint === 'backups' && ($body['action'] ?? '') === 'offsite-reveal') {
+        return ['ok' => false, 'error' => 'That action cannot run in the background.'];
+    }
     $encoded = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     if ($encoded === false || strlen($encoded) > JOB_MAX_BODY) {
         return ['ok' => false, 'error' => 'The request is too large to run in the background.'];
@@ -125,6 +126,8 @@ function job_start(string $endpoint, array $body): array
         'ip' => client_ip(),
         'token' => function_exists('is_api_token_authenticated') && is_api_token_authenticated() ? ($GLOBALS['apiAuthId'] ?? '') : '',
         'scopes' => function_exists('is_api_token_authenticated') && is_api_token_authenticated() ? ($GLOBALS['apiAuthScopes'] ?? []) : null,
+        'request' => ['SCRIPT_NAME' => (string) ($_SERVER['SCRIPT_NAME'] ?? ''), 'HTTP_HOST' => (string) ($_SERVER['HTTP_HOST'] ?? ''),
+            'HTTPS' => defined('REQUEST_HTTPS') && REQUEST_HTTPS ? 'on' : 'off', 'SERVER_PORT' => (string) ($_SERVER['SERVER_PORT'] ?? '')],
         'status' => 'queued',
         'created_at' => time(),
         'started_at' => null,
@@ -179,6 +182,13 @@ function job_spawn(string $id): bool
         if ($value !== false) { $env[$name] = $value; }
     }
     $inline = defined('JOB_SPAWN_INLINE') && JOB_SPAWN_INLINE; // test hook: wait for the worker
+    // In a unit of its own when the helper can start one: PHP-FPM's cgroup, and
+    // every process in it, is killed when FPM restarts (say, for an update).
+    $customEnv = array_diff_key($env, ['PATH' => 1, 'NEBULA_DATA_DIR' => 1, 'NEBULA_FORCE_HTTPS' => 1, 'HOME' => 1]);
+    if (!$inline && !$customEnv && PHP_SAPI !== 'cli' && helper_available()) {
+        [$code] = helper_cmd('panel-job ' . escapeshellarg($id), 30);
+        if ($code === 0) { return true; }
+    }
     $detach = $inline ? '' : (is_executable('/usr/bin/setsid') ? 'setsid ' : '');
     $script = 'exec </dev/null; ' . $detach . '"$0" "$1" "$2" >/dev/null 2>>"$3"' . ($inline ? '' : ' &');
     $proc = @proc_open(['/bin/sh', '-c', $script, php_cli_binary(), APP_ROOT . '/bin/job.php', $id, job_path($id, '.stderr')],
@@ -221,8 +231,15 @@ function job_events(string $id, int $offset): array
     $path = job_path($id, '.log');
     $size = (int) @filesize($path);
     $offset = max(0, min($offset, $size));
-    $chunk = $size > $offset ? (string) @file_get_contents($path, false, null, $offset, min(1048576, $size - $offset)) : '';
-    $end = strrpos($chunk, "\n");
+    $chunk = '';
+    $end = false;
+    // Normally one megabyte per poll. A single longer event (a result carrying
+    // a lot of output) needs more, or the reader would never get past it.
+    for ($length = 1048576; $size > $offset && $end === false; $length *= 4) {
+        $chunk = (string) @file_get_contents($path, false, null, $offset, min($length, $size - $offset));
+        $end = strrpos($chunk, "\n");
+        if ($length >= $size - $offset || $length >= 67108864) { break; }
+    }
     $chunk = $end === false ? '' : substr($chunk, 0, $end + 1);
     $events = [];
     foreach (explode("\n", rtrim($chunk, "\n")) as $line) {
@@ -254,6 +271,8 @@ function jobs_prune(?int $now = null): int
     foreach (glob(jobs_dir() . '/*.json') ?: [] as $file) {
         $job = @json_decode((string) @file_get_contents($file), true);
         $id = (string) ($job['id'] ?? '');
+        // A worker that died without anyone watching still counts as finished.
+        if (is_array($job) && job_id_ok($id)) { $job = job_reap($job); }
         if (!job_id_ok($id) || in_array($job['status'] ?? '', ['queued', 'running'], true)) { continue; }
         if ($now - (int) ($job['finished_at'] ?? $job['created_at'] ?? $now) < JOB_RETENTION) { continue; }
         foreach (['.json', '.log', '.body', '.lock', '.stderr'] as $suffix) { @unlink(job_path($id, $suffix)); }

@@ -5,11 +5,11 @@
  * gracefully to null / 'n/a' on non-Linux so the UI never fatals.
  */
 
-/** Run a shell command, return [exitCode, stdout, stderr]. */
-function command_launch_spec(string $cmd)
+/** How a command is launched: in its own session, so a timeout can stop the whole group. */
+function command_launch_spec(string|array $cmd)
 {
     if (PHP_OS_FAMILY === 'Linux' && is_executable('/usr/bin/setsid')) {
-        return ['/usr/bin/setsid', '/bin/sh', '-c', $cmd];
+        return is_array($cmd) ? array_merge(['/usr/bin/setsid'], $cmd) : ['/usr/bin/setsid', '/bin/sh', '-c', $cmd];
     }
     return $cmd;
 }
@@ -28,75 +28,102 @@ function terminate_command_process($proc, array $status): void
     @proc_terminate($proc, 9);
 }
 
-/** Run a command and capture its output (bounded at 2 MB): [exit code, stdout, stderr]. */
+/** Captured output is bounded; the streaming callback still sees everything. */
+const RUN_CMD_MAX_CAPTURE = 2 * 1024 * 1024;
+
+/** Run a shell command and capture its output (bounded at 2 MB): [exit code, stdout, stderr]. */
 function run_cmd(string $cmd, int $timeout = 15): array
 {
-    return run_cmd_stream($cmd, static function (): void {}, $timeout);
+    return run_process($cmd, null, $timeout);
 }
 
 /**
- * Run a command while forwarding output as it arrives.
+ * Run a shell command while forwarding output as it arrives.
  *
  * The callback receives ($chunk, $channel), where channel is stdout or
  * stderr. A bounded copy is still returned for auditing/error messages.
  */
 function run_cmd_stream(string $cmd, callable $onChunk, int $timeout = 15): array
 {
+    return run_process($cmd, $onChunk, $timeout);
+}
+
+/**
+ * The one process runner behind run_cmd() and helper_cmd(). $cmd is a shell
+ * command line, or an argument list that is executed without a shell. $stdin
+ * is written to the process and then closed; $mergeStderr sends stderr to
+ * stdout, in order.
+ */
+function run_process(string|array $cmd, ?callable $onChunk = null, int $timeout = 15, ?string $stdin = null, bool $mergeStderr = false): array
+{
     if (!function_exists('proc_open')) {
         return [127, '', 'proc_open disabled'];
     }
-    $desc = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+    $desc = [1 => ['pipe', 'w'], 2 => $mergeStderr ? ['redirect', 1] : ['pipe', 'w']];
+    if ($stdin !== null) { $desc[0] = ['pipe', 'r']; }
     $proc = @proc_open(command_launch_spec($cmd), $desc, $pipes);
     if (!is_resource($proc)) {
         return [127, '', 'could not start process'];
     }
-    stream_set_blocking($pipes[1], false);
-    stream_set_blocking($pipes[2], false);
-    $out = '';
-    $err = '';
-    $maxBytes = 2 * 1024 * 1024;
+    $timeout = max(1, $timeout);
+    $channels = [1 => 'stdout', 2 => 'stderr'];
+    $captured = [1 => '', 2 => ''];
+    $capturedBytes = 0;
     $truncated = false;
     $timedOut = false;
-    $start = microtime(true);
-    $capturedBytes = 0;
-    $append = static function (string &$target, string $chunk) use ($maxBytes, &$capturedBytes, &$truncated): void {
-        $left = $maxBytes - $capturedBytes;
-        if ($left <= 0) { $truncated = true; return; }
-        $target .= strlen($chunk) > $left ? substr($chunk, 0, $left) : $chunk;
-        $capturedBytes += min(strlen($chunk), $left);
-        if (strlen($chunk) > $left) { $truncated = true; }
-    };
-    $drain = static function ($pipe, string $channel, string &$capture) use ($onChunk, $append): void {
-        $chunk = (string) stream_get_contents($pipe);
+    foreach ($pipes as $pipe) { stream_set_blocking($pipe, false); }
+    $drain = static function (int $fd) use (&$pipes, &$captured, &$capturedBytes, &$truncated, $channels, $onChunk): void {
+        if (!isset($pipes[$fd])) { return; }
+        $chunk = (string) stream_get_contents($pipes[$fd]);
+        // Stop watching a stream once it ends: select() reports a finished
+        // pipe as readable forever, which would turn the wait into a busy loop.
+        if (feof($pipes[$fd])) { fclose($pipes[$fd]); unset($pipes[$fd]); }
         if ($chunk === '') { return; }
-        $append($capture, $chunk);
-        $onChunk($chunk, $channel);
+        $left = RUN_CMD_MAX_CAPTURE - $capturedBytes;
+        if (strlen($chunk) > $left) { $truncated = true; }
+        if ($left > 0) {
+            $kept = strlen($chunk) > $left ? substr($chunk, 0, $left) : $chunk;
+            $captured[$fd] .= $kept;
+            $capturedBytes += strlen($kept);
+        }
+        if ($onChunk) { $onChunk($chunk, $channels[$fd]); }
     };
-    $status = ['running' => true, 'exitcode' => -1];
-    do {
-        $drain($pipes[1], 'stdout', $out);
-        $drain($pipes[2], 'stderr', $err);
+    $start = microtime(true);
+    while (true) {
+        if (isset($pipes[0])) {
+            $written = $stdin === '' ? 0 : @fwrite($pipes[0], $stdin);
+            // false (or a closed reader) ends the input; 0 means "try again".
+            $stdin = $written === false ? '' : (string) substr((string) $stdin, $written);
+            if ($stdin === '') { fclose($pipes[0]); unset($pipes[0]); }
+        }
+        $drain(1);
+        $drain(2);
         $status = proc_get_status($proc);
         if (!$status['running']) { break; }
-        if (microtime(true) - $start >= max(1, $timeout)) {
+        if (microtime(true) - $start >= $timeout) {
             $timedOut = true;
             terminate_command_process($proc, $status);
             break;
         }
-        $readable = [$pipes[1], $pipes[2]];
-        $write = null; $except = null;
-        @stream_select($readable, $write, $except, 0, 200000);
-    } while (true);
-    $drain($pipes[1], 'stdout', $out);
-    $drain($pipes[2], 'stderr', $err);
-    fclose($pipes[1]);
-    fclose($pipes[2]);
+        $readable = array_intersect_key($pipes, [1 => true, 2 => true]);
+        $writable = isset($pipes[0]) ? [$pipes[0]] : [];
+        $except = null;
+        if (!$readable && !$writable) {
+            usleep(20000); // every stream is closed but the process still runs
+        } elseif (@stream_select($readable, $writable, $except, 0, 200000) === false) {
+            usleep(20000);
+        }
+    }
+    $drain(1);
+    $drain(2);
+    foreach ($pipes as $pipe) { fclose($pipe); }
     $closeCode = proc_close($proc);
     $code = $timedOut ? 124 : (($status['exitcode'] ?? -1) >= 0 ? $status['exitcode'] : $closeCode);
+    [1 => $out, 2 => $err] = $captured;
     if ($timedOut) {
-        $message = 'Command timed out after ' . max(1, $timeout) . " seconds.\n";
+        $message = 'Command timed out after ' . $timeout . " seconds.\n";
         $err .= ($err === '' ? '' : "\n") . trim($message);
-        $onChunk($message, 'stderr');
+        if ($onChunk) { $onChunk($message, 'stderr'); }
     }
     if ($truncated) {
         $err .= ($err === '' ? '' : "\n") . 'Captured command output was truncated at 2 MB.';
@@ -121,10 +148,6 @@ function has_cmd(string $bin): bool
             foreach (explode(':', (string) (getenv('PATH') ?: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin')) as $dir) {
                 if ($dir !== '' && is_file($dir . '/' . $bin) && is_executable($dir . '/' . $bin)) { $found = true; break; }
             }
-        }
-        if (!$found) {
-            [$code] = run_cmd('command -v ' . escapeshellarg($bin));
-            $found = $code === 0;
         }
         $known[$bin] = $found;
     }
@@ -180,7 +203,7 @@ function sudo_cmd_stream(string $cmd, callable $onChunk, int $timeout = 30): arr
 }
 
 /** Absolute path to the privileged helper (installed by install.sh). */
-const NEBULA_HELPER = '/usr/local/bin/nebula-helper';
+if (!defined('NEBULA_HELPER')) { define('NEBULA_HELPER', '/usr/local/bin/nebula-helper'); }
 
 /** Is the privileged helper installed? */
 function helper_available(): bool
@@ -189,10 +212,6 @@ function helper_available(): bool
 }
 
 /**
- * Invoke the privileged helper via sudo. $args must already be
- * escapeshellarg()'d by the caller. Returns [code, out, err].
- */
-/**
  * Helper actions that only read state. They run on page loads and polls, so
  * auditing them buried the real changes in noise; everything else is audited.
  */
@@ -200,7 +219,7 @@ function helper_action_is_read_only(string $args): bool
 {
     $parts = preg_split('/\s+/', trim($args), 3);
     $action = $parts[0] ?? '';
-    static $reads = ['php-versions', 'loopback-guard', 'site-list', 'site-stats', 'site-git-status', 'docker-query', 'docker-logs',
+    static $reads = ['panel-job', 'php-versions', 'loopback-guard', 'site-list', 'site-stats', 'site-git-status', 'docker-query', 'docker-logs',
         'compose-list', 'compose-version', 'f2b-status', 'f2b-jail', 'f2b-log', 'modsec-status', 'modsec-log',
         'mail-status', 'mail-stats', 'mail-diag', 'mail-dkim', 'mail-queue', 'cert-list', 'site-trash-list', 'site-git-key', 'site-cron-get', 'ssh-keys-list', 'log-read-unit', 'log-read-file'];
     if (in_array($action, $reads, true)) { return true; }
@@ -224,24 +243,73 @@ function helper_audit(string $args, array $result, float $started): void
         . ' exit=' . (int) $result[0] . ' duration_ms=' . (int) round((microtime(true) - $started) * 1000));
 }
 
+/** Turn a string of escapeshellarg()'d arguments back into an argument list. */
+function helper_split_args(string $args): array
+{
+    $list = [];
+    $current = null; // null = between arguments, so '' is kept as an argument
+    for ($i = 0, $n = strlen($args); $i < $n; $i++) {
+        $char = $args[$i];
+        if ($char === "'") {
+            $end = strpos($args, "'", $i + 1);
+            if ($end === false) { $end = $n; }
+            $current = ($current ?? '') . substr($args, $i + 1, $end - $i - 1);
+            $i = $end;
+        } elseif ($char === '\\' && $i + 1 < $n) {
+            $current = ($current ?? '') . $args[++$i];
+        } elseif ($char === ' ' || $char === "\t" || $char === "\n") {
+            if ($current !== null) { $list[] = $current; $current = null; }
+        } else {
+            $current = ($current ?? '') . $char;
+        }
+    }
+    if ($current !== null) { $list[] = $current; }
+    return $list;
+}
+
+/** Does the installed helper read its arguments from stdin? (Older ones do not.) */
+function helper_accepts_stdin_args(): bool
+{
+    static $accepts = null;
+    return $accepts ??= str_contains((string) @file_get_contents(NEBULA_HELPER), '--args-on-stdin');
+}
+
+/**
+ * Invoke the privileged helper via sudo. $args must already be
+ * escapeshellarg()'d by the caller. Returns [code, out, err].
+ *
+ * Arguments travel over stdin, not the command line: every local account
+ * (hosted sites included) can read the process list, and sudo logs the whole
+ * command, so passwords, private keys and mailbox hashes must not be on it.
+ * It also lifts the kernel's 128 KB limit on a single argument.
+ */
 function helper_cmd(string $args, int $timeout = 180): array
 {
-    if (!helper_available()) {
-        return [127, '', 'nebula-helper is not installed (re-run install.sh).'];
-    }
-    $started = microtime(true);
-    $result = run_cmd('sudo -n ' . NEBULA_HELPER . ' ' . $args . ' 2>&1', $timeout);
-    helper_audit($args, $result, $started);
-    return $result;
+    return helper_run($args, null, $timeout);
 }
 
 function helper_cmd_stream(string $args, callable $onChunk, int $timeout = 180): array
 {
+    return helper_run($args, $onChunk, $timeout);
+}
+
+function helper_run(string $args, ?callable $onChunk, int $timeout): array
+{
     if (!helper_available()) {
         return [127, '', 'nebula-helper is not installed (re-run install.sh).'];
     }
     $started = microtime(true);
-    $result = run_cmd_stream('sudo -n ' . NEBULA_HELPER . ' ' . $args . ' 2>&1', $onChunk, $timeout);
+    $argv = helper_split_args($args);
+    $stdin = null;
+    if (helper_accepts_stdin_args()) {
+        $values = array_slice($argv, 1);
+        $stdin = $values ? implode("\0", $values) . "\0" : '';
+        $argv = ['--args-on-stdin', (string) ($argv[0] ?? '')];
+    }
+    $result = run_process(array_merge(['sudo', '-n', NEBULA_HELPER], $argv), $onChunk, $timeout, $stdin, true);
+    // Anything that may have changed server state invalidates what this
+    // request remembered about it (see sites_discover()).
+    if (!helper_action_is_read_only($args)) { unset($GLOBALS['__nebula_sites_discovered']); }
     helper_audit($args, $result, $started);
     return $result;
 }
@@ -267,7 +335,9 @@ function cpu_usage(): ?float
         if (($p[0] ?? '') !== 'cpu') {
             return null;
         }
-        $vals = array_map('intval', array_slice($p, 1));
+        // user nice system idle iowait irq softirq steal; the guest columns that
+        // follow are already counted in user and nice.
+        $vals = array_map('intval', array_slice($p, 1, 8));
         $idle = ($vals[3] ?? 0) + ($vals[4] ?? 0); // idle + iowait
         $total = array_sum($vals);
         return [$idle, $total];
@@ -458,7 +528,7 @@ function service_states(array $units): array
     $memo = is_array($memo) ? $memo : [];
     $wanted = array_values(array_filter(array_unique($units), static fn($u) => !isset($memo[$u]) && preg_match('/^[A-Za-z0-9@._-]+$/', (string) $u)));
     if ($wanted && is_linux()) {
-        [$code, $out] = run_cmd('systemctl show --property=Id,ActiveState,LoadState,UnitFileState -- '
+        [$code, $out] = run_cmd('systemctl show --property=Id,ActiveState,LoadState,UnitFileState,MemoryCurrent -- '
             . implode(' ', array_map(static fn($u) => escapeshellarg($u . '.service'), $wanted)) . ' 2>/dev/null', 20);
         $blocks = $code === 0 ? preg_split('/\n\s*\n/', trim($out)) : [];
         foreach ($wanted as $i => $unit) {

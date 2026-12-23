@@ -46,6 +46,11 @@ if ($job === null) {
     exit(1);
 }
 $_SERVER['REMOTE_ADDR'] = (string) ($job['ip'] ?? 'local');
+// The address the browser used, so links in the result point at the panel.
+foreach (['SCRIPT_NAME', 'HTTP_HOST', 'HTTPS', 'SERVER_PORT'] as $key) {
+    if (is_string($job['request'][$key] ?? null)) { $_SERVER[$key] = $job['request'][$key]; }
+}
+$https = ($job['request']['HTTPS'] ?? '') === 'on';
 
 // Claim the job exactly once.
 $claimed = false;
@@ -122,7 +127,7 @@ if ((string) ($job['token'] ?? '') !== '') {
     // allowed, and an owned token follows its owner (disabled → refused,
     // demoted → demoted).
     $allowedIps = is_array($token['allowed_ips'] ?? null) ? $token['allowed_ips'] : [];
-    if ($allowedIps && !in_array((string) ($job['ip'] ?? ''), $allowedIps, true)) {
+    if ($allowedIps && !api_ip_allowed((string) ($job['ip'] ?? ''), $allowedIps)) {
         job_log_event(['type' => 'result', 'result' => ['ok' => false, 'error' => 'The API token is not allowed from this address.']]);
         exit(1);
     }

@@ -37,10 +37,11 @@ function scheduler_run(?int $now = null): array
     require_once APP_ROOT . '/lib/mod_alerts.php';
     $jobs = [
         'history' => static fn() => ['recorded' => history_record(true)],
-        'backups' => static fn() => scheduler_start_backups($now),
         'alerts' => static fn() => alerts_evaluate($now),
         'housekeeping' => static fn() => scheduler_housekeeping($now),
         'security' => static fn() => scheduler_security_baseline(),
+        // Last: without the helper's own unit it runs inside this process.
+        'backups' => static fn() => scheduler_start_backups($now),
     ];
     $report = [];
     foreach ($jobs as $name => $job) {
@@ -95,6 +96,10 @@ function scheduler_security_baseline(): array
  * Scheduled backups can take hours; run them in their own process so alerts
  * and resource history keep their five-minute rhythm meanwhile. A lock in
  * the backup process stops a second run from starting while one is going.
+ *
+ * That process needs its own systemd unit, which the helper starts: the
+ * scheduler is a oneshot service, and systemd kills every process such a
+ * service leaves behind when it exits.
  */
 function scheduler_start_backups(int $now): array
 {
@@ -104,6 +109,12 @@ function scheduler_start_backups(int $now): array
     if (PHP_SAPI !== 'cli' || !function_exists('proc_open')) {
         return backup_schedule_run_if_due($now);
     }
+    if (helper_available()) {
+        [$code, $out] = helper_cmd('scheduler-backups', 60);
+        if ($code === 0) { return ['ok' => true, 'ran' => trim($out) ?: 'started']; }
+    }
+    // Under systemd without that unit, finishing late beats not finishing.
+    if (getenv('INVOCATION_ID') !== false) { return backup_schedule_run_if_due($now); }
     require_once APP_ROOT . '/lib/mod_jobs.php';
     $script = 'exec </dev/null; ' . (is_executable('/usr/bin/setsid') ? 'setsid ' : '') . '"$0" "$1" --backups --quiet >/dev/null 2>&1 &';
     $proc = @proc_open(['/bin/sh', '-c', $script, php_cli_binary(), APP_ROOT . '/bin/scheduler.php'],
@@ -133,7 +144,7 @@ function scheduler_housekeeping(int $now): array
     require_once APP_ROOT . '/lib/mod_jobs.php';
     require_once APP_ROOT . '/lib/files.php';
     $days = trash_retention_days();
-    $result = ['ok' => true, 'ran' => true, 'jobs_pruned' => jobs_prune($now), 'uploads_pruned' => fm_upload_prune(), 'exports_pruned' => (require_once APP_ROOT . '/lib/mod_db.php') ? db_exports_prune() : 0, 'trash_purged' => 0, 'pre_restore_pruned' => 0];
+    $result = ['ok' => true, 'ran' => true, 'jobs_pruned' => jobs_prune($now), 'uploads_pruned' => fm_upload_prune(), 'exports_pruned' => (require_once APP_ROOT . '/lib/mod_db.php') ? db_exports_prune() : 0, 'trash_purged' => 0, 'pre_restore_pruned' => 0, 'partials_pruned' => backup_prune_partials()];
     foreach (fm_trash_list() as $item) {
         if ($now - (int) $item['deleted_at'] > $days * 86400 && !empty(fm_trash_purge((string) $item['id'])['ok'])) {
             $result['trash_purged']++;

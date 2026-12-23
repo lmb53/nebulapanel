@@ -580,8 +580,8 @@ security.limit_extensions = .php
 rlimit_files = 4096
 php_admin_value[session.save_path] = ${DEST}/data/sessions
 php_admin_value[upload_tmp_dir] = ${DEST}/data/tmp
-; File Manager uploads are capped at 50 MB by config.php; leave headroom for
-; multipart framing. Keep in step with client_max_body_size below.
+; File Manager uploads arrive in 8 MB chunks, so these only bound a single
+; request. Keep in step with client_max_body_size below.
 php_admin_value[upload_max_filesize] = 64M
 php_admin_value[post_max_size] = 72M
 EOF
@@ -887,7 +887,7 @@ install -d -m 0755 /etc/fail2ban/filter.d /etc/fail2ban/jail.d
 cat > /etc/fail2ban/filter.d/nebula-panel.conf <<'EOF'
 # Managed by Nebula Panel install.sh
 [Definition]
-failregex = "ip":"<HOST>","action":"login","detail":"(?:failed for |rate limited|two-factor code rejected)
+failregex = "ip":"<HOST>","action":"login","detail":"(?:failed for |rate limited|two-factor (?:code|passkey) rejected)
 ignoreregex =
 EOF
 cat > /etc/fail2ban/jail.d/nebula-panel.local <<'EOF'
