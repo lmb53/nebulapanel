@@ -205,7 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div><label class="field-label" for="php-validate-timestamps-4">Validate timestamps</label><select id="php-validate-timestamps-4" class="select" data-opcache-setting data-php-key="opcache.validate_timestamps" data-original="<?= $opcacheValidate ? 'On' : 'Off' ?>"><option value="On" <?= $opcacheValidate ? 'selected' : '' ?>>On</option><option value="Off" <?= !$opcacheValidate ? 'selected' : '' ?>>Off</option></select></div>
       </div>
       <div class="flex gap-2" style="margin-top:16px"><button class="btn btn-primary" id="phpSaveOpcache"><i data-lucide="save"></i>Save OPcache settings</button><button class="btn btn-secondary" id="phpResetOpcache"><i data-lucide="refresh-cw"></i>Reset cache</button></div>
-      <div class="muted" style="font-size:12px;margin-top:8px">Reset cache safely restarts this PHP-FPM service after the current request finishes.</div>
+      <div class="muted" style="font-size:12px;margin-top:8px">Reset cache reloads this PHP-FPM service gracefully once the current request has finished.</div>
     </div>
   </section>
 
@@ -332,7 +332,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('phpSaveXdebug')?.addEventListener('click', function () { saveFields(this, '#php-xdebug [data-xdebug-setting]'); });
   document.getElementById('phpResetOpcache')?.addEventListener('click', async function () {
     this.disabled = true; const result = await apiPost('php', {action:'opcache_reset', version});
-    toast(result.ok ? 'OPcache reset scheduled through an FPM restart' : (result.error || 'Could not reset OPcache'), result.ok ? 'success' : 'error');
+    toast(result.ok ? 'OPcache reset scheduled (graceful PHP-FPM reload)' : (result.error || 'Could not reset OPcache'), result.ok ? 'success' : 'error');
     this.disabled = false;
   });
 

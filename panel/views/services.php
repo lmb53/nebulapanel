@@ -142,7 +142,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const res = await apiPost('services', { name: btn.dataset.serviceName, action: btn.dataset.serviceAction });
     btn.disabled = false;
     if (res.ok) { toast(`${btn.dataset.serviceName}: ${btn.dataset.serviceAction} complete`, 'success'); setTimeout(() => location.reload(), 350); }
-    else if (res.error) btn.disabled = false;
     else toast(res.error || 'Service action failed', 'error');
   }));
 });

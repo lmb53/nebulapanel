@@ -173,7 +173,13 @@ function nav_link(string $route, string $icon, string $label, string $active): s
       <?php if ($flashWarning !== ''): ?>
       <div class="notice notice-warning" role="alert" style="margin-bottom:16px"><i data-lucide="triangle-alert"></i><div><?= e($flashWarning) ?> <a href="<?= e(url('account')) ?>#mfa">My account</a></div></div>
       <?php endif; ?>
-      <?php require $__view; ?>
+      <?php
+      // Everything above that touches the session is done. Release its lock, so
+      // a page that takes a while does not hold up every other request (live
+      // metrics, jobs, other tabs) from the same browser.
+      if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
+      require $__view;
+      ?>
     </main>
   </div>
 </div>

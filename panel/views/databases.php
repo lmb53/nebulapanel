@@ -206,7 +206,9 @@ $selectedWebsite = (string) ($_GET['website'] ?? '');
       toast('Uploading ' + file.name + '…', 'info');
       while (offset < file.size || (file.size === 0 && !staged)) {
         const q = new URLSearchParams({ upload_id: id, name: file.name, purpose: 'staging', dir: '', total: file.size, offset });
-        const r = await fetch(window.Nebula.api('file-upload-chunk&' + q), { method: 'POST', headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content, 'Content-Type': 'application/octet-stream', Accept: 'application/json' }, body: file.slice(offset, offset + CHUNK) });
+        let r;
+        try { r = await fetch(window.Nebula.api('file-upload-chunk&' + q), { method: 'POST', headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content, 'Content-Type': 'application/octet-stream', Accept: 'application/json' }, body: file.slice(offset, offset + CHUNK) }); }
+        catch (e) { toast('Upload failed: lost the connection to the server.', 'error'); return; }
         const res = await r.json().catch(() => ({ ok: false, error: 'Upload failed (HTTP ' + r.status + ')' }));
         if (res.resume) { offset = res.received; continue; }
         if (!res.ok) { toast(res.error || 'Upload failed', 'error'); return; }

@@ -316,10 +316,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (res.passphrase) await showSecret('Save your encryption passphrase', res.passphrase, res.message);
     toast('Off-site settings saved', 'success'); setTimeout(() => { location.hash = 'offsite'; location.reload(); }, 400);
   });
+  // (event.currentTarget is gone after an await, so keep the button.)
   $('osTest')?.addEventListener('click', async (event) => {
-    setBusy(event.currentTarget, true);
+    const button = event.currentTarget; setBusy(button, true);
     const res = await apiPost('backups', { action: 'offsite-test' });
-    setBusy(event.currentTarget, false);
+    setBusy(button, false);
     toast(res.ok ? res.message : (res.error || 'Test failed'), res.ok ? 'success' : 'error');
   });
   $('osReveal')?.addEventListener('click', async () => {
@@ -329,9 +330,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (res.ok) showSecret('Encryption passphrase', res.passphrase, 'Keep it somewhere safe outside this server.'); else toast(res.error || 'Could not show it', 'error');
   });
   $('osBrowse')?.addEventListener('click', async (event) => {
-    setBusy(event.currentTarget, true);
+    const button = event.currentTarget; setBusy(button, true);
     const res = await apiPost('backups', { action: 'offsite-list' });
-    setBusy(event.currentTarget, false);
+    setBusy(button, false);
     if (!res.ok) { toast(res.error || 'Could not list the bucket', 'error'); return; }
     const body = $('osList'); body.replaceChildren(); $('osListWrap').classList.remove('hidden');
     const cell = (text, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = text; return c; };

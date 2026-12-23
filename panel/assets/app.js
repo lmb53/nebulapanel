@@ -140,6 +140,8 @@
       offset = Number.isFinite(res.offset) ? res.offset : offset;
       const job = res.job || {};
       if (job.status === 'done' || job.status === 'failed') {
+        // The log arrives in parts of about a megabyte: fetch the rest first.
+        if ((res.events || []).length) continue;
         refreshJobs();
         return job.result || { ok: job.status === 'done', error: job.status === 'failed' ? 'The action failed' : undefined };
       }
@@ -484,11 +486,13 @@
       overlay.appendChild(box);
       document.body.appendChild(overlay);
       if (window.lucide) lucide.createIcons();
+      // Spaces around a name are typing slips; in a password they count.
+      const inputValue = () => (input.type === 'password' ? input.value : input.value.trim());
       const finish = (confirmed) => {
         overlay.remove();
         document.removeEventListener('keydown', onKey, true);
         returnFocus?.focus?.();
-        resolve({ ok: confirmed, value: input ? input.value.trim() : null, option: option ? option.checked : null });
+        resolve({ ok: confirmed, value: input ? inputValue() : null, option: option ? option.checked : null });
       };
       const onKey = (event) => {
         if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); finish(false); }
@@ -505,7 +509,7 @@
       form.addEventListener('submit', (event) => {
         event.preventDefault();
         if (input) {
-          const error = !input.value.trim() && input.required ? 'This field is required.' : (opts.input.validate ? opts.input.validate(input.value.trim()) : '');
+          const error = !inputValue() && input.required ? 'This field is required.' : (opts.input.validate ? opts.input.validate(inputValue()) : '');
           if (error) { setFieldError(input, error); input.focus(); return; }
         }
         finish(true);
@@ -568,7 +572,7 @@
         const s = Math.floor((Date.now() - started) / 1000);
         timer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       }, 1000);
-      let result = null;
+      let result = null, logged = 0;
       const finish = () => {
         clearInterval(tick);
         overlay.remove();
@@ -581,8 +585,11 @@
       close.addEventListener('click', finish);
       const append = (text) => {
         const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
-        log.textContent += text;
-        if (log.textContent.length > 200000) log.textContent = log.textContent.slice(-150000);
+        // Appending a node keeps long output cheap; rewriting all of it on
+        // every event made the page slower the longer an install ran.
+        log.append(text);
+        logged += text.length;
+        if (logged > 200000) { log.textContent = log.textContent.slice(-150000); logged = log.textContent.length; }
         if (atEnd) log.scrollTop = log.scrollHeight;
         const steps = text.split(/\r?\n/).filter((line) => line.startsWith('==> '));
         if (steps.length) step.textContent = steps[steps.length - 1].slice(4);
@@ -1375,6 +1382,7 @@
 
     let labelQueued = false;
     const observer = new MutationObserver((changes) => {
+      const added = changes.some((change) => change.addedNodes.length);
       changes.forEach((change) => {
         change.addedNodes.forEach((node) => {
           if (!(node instanceof Element)) return;
@@ -1387,7 +1395,7 @@
         }
       });
       // lucide replaces <i> with <svg> after insertion; label once per frame.
-      if (!labelQueued) { labelQueued = true; requestAnimationFrame(() => { labelQueued = false; labelIcons(); }); }
+      if (added && !labelQueued) { labelQueued = true; requestAnimationFrame(() => { labelQueued = false; labelIcons(); }); }
     });
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
 

@@ -426,7 +426,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Domains
   document.getElementById('domainAdd')?.addEventListener('click', async () => {
-    const val = document.getElementById('domainInput').value.trim();
+    const val = document.getElementById('domainInput').value.trim().toLowerCase();
     if (!val) return;
     const res = await apiPost('mail', { action: 'domain-add', domain: val });
     if (res.ok) { toast(res.warning || 'Domain added', res.warning ? 'warning' : 'success'); setTimeout(() => location = <?= js_json(url('mail')) ?> + '&domain=' + encodeURIComponent(val), 400); }
@@ -460,7 +460,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (res.ok) { toast('Mailbox deleted', 'success'); reload(); } else toast(res.error || 'Failed', 'error');
   }));
   document.querySelectorAll('[data-account-passwd]').forEach(b => b.addEventListener('click', async () => {
-    const pw = await window.Nebula.prompt({ title: 'Change mailbox password', label: 'New password for ' + b.dataset.accountPasswd, validate: (v) => v.length >= 8 ? '' : 'Use at least 8 characters.', confirmLabel: 'Change password' });
+    const pw = await window.Nebula.prompt({ title: 'Change mailbox password', label: 'New password for ' + b.dataset.accountPasswd, type: 'password', autocomplete: 'new-password', validate: (v) => v.length >= 12 ? '' : 'Use at least 12 characters.', confirmLabel: 'Change password' });
     if (pw === null) return;
     const res = await apiPost('mail', { action: 'account-passwd', email: b.dataset.accountPasswd, password: pw });
     if (res.ok) { toast('Password changed', 'success'); } else toast(res.error || 'Failed', 'error');

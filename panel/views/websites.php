@@ -247,7 +247,7 @@ $apacheStatus = service_status('apache2');
           option: { label: 'Also drop the linked databases', help: 'They are in the final backup. Leave this off to keep them on the Databases page as "Not linked".' } });
         if (!choice.ok) return;
         const res = await window.Nebula.runTask({ title: 'Deleting ' + domain, endpoint: 'sites', body: { action: 'delete', domain, drop_databases: !!choice.option }, initialStep: 'Taking a final backup', successMessage: 'Website deleted' });
-        if (res.ok) { toast('Deleted ' + domain + ' — final backup ' + (res.backup || 'saved'), 'success'); btn.closest('[data-ws-card]')?.remove(); }
+        if (res.ok) { toast('Deleted ' + domain + ' — final backup ' + (res.backup || 'saved'), 'success'); if (res.warning) toast(res.warning, 'error'); btn.closest('[data-ws-card]')?.remove(); }
         else if (!res.background) toast(res.error || 'Failed', 'error');
       });
     });

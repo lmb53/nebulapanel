@@ -259,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   document.getElementById('mfaCodesCopy').addEventListener('click', () => window.Nebula.copyText(document.getElementById('mfaCodeList').textContent).then((ok) => toast(ok ? 'Recovery codes copied' : 'Copy failed — select the codes instead', ok ? 'success' : 'error')));
   document.getElementById('mfaCodesDownload').addEventListener('click', () => {
-    const blob = new Blob([`<?= e($config['panel_name']) ?> recovery codes for <?= e(current_user() ?? '') ?>\nEach code works once.\n\n` + document.getElementById('mfaCodeList').textContent + '\n'], { type: 'text/plain' });
+    const blob = new Blob([<?= js_json($config['panel_name'] . ' recovery codes for ' . (current_user() ?? '') . "\nEach code works once.\n\n") ?> + document.getElementById('mfaCodeList').textContent + '\n'], { type: 'text/plain' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'nebula-recovery-codes.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
   document.getElementById('mfaCodesDone').addEventListener('click', () => location.reload());

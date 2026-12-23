@@ -150,7 +150,7 @@ async function removeStack(name){const choice=await window.Nebula.dialog({title:
 async function viewLogs(name){$('dkLogsTitle').textContent=`${name} · logs`;$('dkLogsBody').textContent='Loading…';$('dkLogsDrawer').classList.remove('hidden');const r=await apiPost('compose',{action:'logs',name});$('dkLogsBody').textContent=r.ok?(r.logs||'(no output)'):(r.error||'Could not read logs');}
 
 function ensureEditor(){if(editor)return editor;const ta=$('dkStackYaml');if(window.CodeMirror){editor=CodeMirror.fromTextArea(ta,{mode:'yaml',theme:window.Nebula.cmTheme(),lineNumbers:true,indentUnit:2,tabSize:2,lineWrapping:false,viewportMargin:20});window.Nebula.registerCM(editor);editor.setSize('100%','46vh');}return editor;}
-const STARTER="services:\n  app:\n    image: nginx:alpine\n    container_name: my-app\n    restart: unless-stopped\n    ports:\n      - \"8090:80\"\n";
+const STARTER="services:\n  app:\n    image: nginx:alpine\n    container_name: my-app\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:8090:80\"\n";
 async function openEditor(name){editMode=name?'edit':'new';$('dkStackTitle').textContent=name?`Edit ${name}`:'New stack';$('dkStackOut').classList.add('hidden');$('dkStackOut').textContent='';const row=$('dkStackNameRow'),input=$('dkStackName');ensureEditor();
  const setVal=(val)=>{if(editor)editor.setValue(val);else $('dkStackYaml').value=val;};
  if(name){row.style.display='none';input.value=name;const r=await apiPost('compose',{action:'read',name});setVal(r.ok?r.content:STARTER);}else{row.style.display='';input.value='';setVal(STARTER);}
