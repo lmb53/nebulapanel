@@ -25,7 +25,7 @@ jobs:
       - name: Shell syntax and lint
         run: bash -n install.sh panel/bin/nebula-helper && shellcheck -S warning install.sh panel/bin/nebula-helper tests/*.sh
       - name: Smoke and security regressions
-        run: php tests/smoke.php && php tests/security.php && php tests/robustness.php && bash tests/helper-contracts.sh && bash tests/helper-sandbox.sh && bash tests/helper-configs.sh
+        run: php tests/smoke.php && php tests/security.php && php tests/robustness.php && php tests/regressions.php && bash tests/helper-contracts.sh && bash tests/helper-sandbox.sh && bash tests/helper-configs.sh
       - name: End-to-end session lifecycle
         run: php tests/session-lifecycle.php && php tests/session-api.php
       - name: End-to-end HTTP flows

@@ -21,7 +21,8 @@ restore them. Deleting, renaming or moving a symlink acts on the link itself,
 never on the file or folder it points to. Website deletion first takes a final
 backup (files and linked databases); if that fails nothing is deleted. The site
 tree then moves to `/srv/nebula/trash`, listed under Websites → Archived, where
-it can be purged.
+it can be purged. Everything in the trash is kept for `trash_retention_days`
+(30) counted from its deletion, however old the content is.
 
 ## Limits and housekeeping
 
@@ -254,6 +255,13 @@ days), runs due scheduled backups, and evaluates alerts. Its last report is in
 `data/alerts-state.json`. Run it by hand with
 `sudo -u nebula-panel php <panel-dir>/bin/scheduler.php`. The dashboard flags
 the scheduler as stopped when it has not run for 20 minutes.
+
+Scheduled backups and background jobs (backups, restores, installs, deploys)
+each run as `nebula-panel` in a transient systemd unit of their own, started by
+the helper: `nebula-panel-backups` and `nebula-panel-job-<id>`. systemd kills
+whatever a service leaves behind when it exits or restarts, so work started
+from the scheduler or PHP-FPM must not live in their units. Follow one with
+`journalctl -u nebula-panel-backups`.
 
 Health checks cover every writable filesystem (space and inodes, read-only
 mounts excluded), memory, swap, load, failed services, backups (including

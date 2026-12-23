@@ -30,7 +30,9 @@ Docker control and administrator panel access are root-equivalent.
   binds each public root to its device and inode. Site deletion archives rather
   than recursively deleting a caller-provided path.
 - `www-data` and site/webapp accounts have no sudo rule. The panel account can
-  invoke only the root-owned helper.
+  invoke only the root-owned helper. It passes arguments on stdin: every local
+  account, hosted sites included, can read the process list, and sudo logs full
+  command lines, so passwords, private keys and mailbox hashes stay off both.
 - Lower roles are read-only pending complete resource ownership ACLs.
 - Logs use an exact source allowlist, byte/time caps, redaction, and auditing.
 - Git rejects URL userinfo and runs public HTTPS deployments as the site owner.

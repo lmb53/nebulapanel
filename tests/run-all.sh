@@ -14,7 +14,7 @@ run() {
     failed+=("$name")
   fi
 }
-for suite in smoke security robustness session-lifecycle session-api http-flows offsite-roundtrip; do
+for suite in smoke security robustness regressions session-lifecycle session-api http-flows offsite-roundtrip; do
   run "$suite" php "tests/$suite.php"
 done
 run helper-contracts bash tests/helper-contracts.sh

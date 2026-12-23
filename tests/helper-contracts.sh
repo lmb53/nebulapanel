@@ -42,4 +42,21 @@ expect_reject "web-app refresh with an unknown option" webapps-refresh --all
 expect_reject "loopback guard with arguments" loopback-guard 8080
 # The detached package worker is only reachable from systemd-run, never sudo.
 expect_reject "package worker without systemd-run" __package-worker /run/nebula-panel-ops/op.AAAAAAAA 1 pma-install /tmp/x
+# Arguments on stdin (how the panel calls it) go through the same validation.
+expect_stdin_reject() {
+  local why="$1" cmd="$2"; shift 2
+  if { (( $# )) && printf '%s\0' "$@"; true; } | "$ROOT/panel/bin/nebula-helper" --args-on-stdin "$cmd" >/dev/null 2>&1; then
+    echo "helper accepted over stdin: $why" >&2
+    exit 1
+  fi
+}
+"$ROOT/panel/bin/nebula-helper" --args-on-stdin helper-self-test </dev/null >/dev/null
+expect_stdin_reject "unknown power action" system-power halt
+expect_stdin_reject "log path outside the allowlist" log-read-file /etc/shadow 100
+expect_stdin_reject "special permission bits" file-chmod /srv/nebula/sites/x 4755
+expect_stdin_reject "package worker" __package-worker /run/nebula-panel-ops/op.AAAAAAAA 1 pma-install /tmp/x
+expect_reject "stdin mode with extra arguments" --args-on-stdin system-power reboot
+expect_reject "backup unit with arguments" scheduler-backups now
+expect_reject "job unit with a made-up id" panel-job ../../etc/passwd
+expect_reject "job unit without an id" panel-job
 echo "helper argument validation contracts passed"

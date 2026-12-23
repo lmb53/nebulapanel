@@ -139,7 +139,7 @@ the failing suite's log):
 bash tests/run-all.sh
 ```
 
-It runs the smoke, security, robustness, session and end-to-end HTTP suites
+It runs the smoke, security, robustness, regression, session and end-to-end HTTP suites
 (the last against PHP's built-in server), the helper contract and sandbox
 tests, ShellCheck at warning level, and JavaScript syntax checks. CI also lints
 every PHP file and checks that the icon subset is current

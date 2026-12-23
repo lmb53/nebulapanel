@@ -525,7 +525,7 @@ $check(strpos($dbView, 'db_server_status()') !== false && strpos($dbView, 'db_av
 // ---------------------------------------------------------------------------
 $check(function_exists('mail_hostname'), 'the configured mail hostname is not recorded');
 $mailSource = (string) file_get_contents(APP_ROOT . '/lib/mod_mail.php');
-$check(strpos($mailSource, "\$state['hostname'] = \$hostname;") !== false,
+$check(strpos($mailSource, "mail_set_fields(['hostname' => \$hostname])") !== false,
     'mail setup does not persist the hostname it issued the certificate for');
 $check(preg_match('/webmail.*install.*escapeshellarg\(\$hostname\)/s', $mailSource) === 1,
     'the webmail installer is not told which hostname to trust');
@@ -711,6 +711,9 @@ foreach (glob(DATA_DIR . '/.nebula-*') ?: [] as $f) { @unlink($f); }
 
 // ---- Background scheduler runs standalone from the CLI ---------------------
 $schedDir = sys_get_temp_dir() . '/nebula-sched-' . bin2hex(random_bytes(4));
+register_shutdown_function(static function () use ($schedDir, $fmTestDir): void {
+    foreach ([$schedDir, $fmTestDir] as $dir) { if (is_dir($dir)) { fm_remove_tree($dir); } }
+});
 mkdir($schedDir, 0700);
 $cmd = 'NEBULA_DATA_DIR=' . escapeshellarg($schedDir) . ' NEBULA_SCHEDULER_ALLOW_ROOT=1 ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(APP_ROOT . '/bin/scheduler.php') . ' --quiet 2>&1';
 exec($cmd, $schedOut, $schedCode);

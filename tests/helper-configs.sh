@@ -153,6 +153,7 @@ check "open_basedir no longer includes the shared /tmp" grep -qx "php_admin_valu
 check "putenv is disabled" grep -q '^php_admin_value\[disable_functions\] = .*putenv' "$WORK/pool-new.conf"
 check "a private sys_temp_dir is set" grep -qx "php_admin_value\[sys_temp_dir\] = $BASE/tmp" "$WORK/pool-new.conf"
 site_pool_harden_filter "$BASE" "$merged" yes < "$WORK/pool-new.conf" > "$WORK/pool-again.conf"
+check "a site's own session folder is cleaned up" grep -qx "php_value\[session.gc_probability\] = 1" "$WORK/pool-new.conf"
 check "pool hardening is idempotent" cmp -s "$WORK/pool-new.conf" "$WORK/pool-again.conf"
 check "an administrator's extra disabled functions are kept" test "$(merge_disabled_functions 'exec,mail')" = "exec,mail,passthru,shell_exec,system,proc_open,popen,putenv,pcntl_exec"
 sed 's#:/tmp$#:/tmp:/opt/shared#' "$WORK/pool-old.conf" > "$WORK/pool-custom.conf"
@@ -173,6 +174,17 @@ refused() { if ( SITE_USER="${2:-$SITE_USER}"; site_own_dir_check "$1" ) >/dev/n
 check "a symlinked .ssh is refused" refused "$G/link"
 check "a file named .ssh is refused" refused "$G/file"
 check "a folder owned by someone else is refused" refused "$G/real" nebula-nobody-here
+
+# --- autoresponder script ----------------------------------------------------------
+sieve_script() { ( until="$1"; days=2; SUBJECT=Away; BODY=$'Back soon.\n.dotted'
+  eval "$(sed -n "/EXTENSIONS='\"vacation\"'/,/|| printf '}/p" "$HELPER")" ); }
+sieve_script "" > "$WORK/plain.sieve"; sieve_script 2026-12-31 > "$WORK/dated.sieve"
+check "an open-ended autoresponder has no date test" bash -c "! grep -q currentdate '$WORK/plain.sieve'"
+check "an end date is enforced by the script itself" grep -qx 'if currentdate :value "le" "date" "2026-12-31" {' "$WORK/dated.sieve"
+check "the date test declares its extensions" grep -qx 'require \["vacation", "date", "relational"\];' "$WORK/dated.sieve"
+if command -v sievec >/dev/null 2>&1; then
+  check "Dovecot compiles both scripts" bash -c "sievec '$WORK/plain.sieve' '$WORK/p.svbin' && sievec '$WORK/dated.sieve' '$WORK/d.svbin'"
+fi
 
 if (( fails )); then echo "$fails helper configuration check(s) failed" >&2; exit 1; fi
 echo "helper configuration checks passed"
