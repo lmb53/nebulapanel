@@ -33,19 +33,22 @@ $dnsRecords = $selected === '' ? [] : mail_dns_records($selected);
 $totalMb = count($state['accounts']);
 ?>
 <style>
-.mail-page .stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:4px}
-.mail-page .stat{background:var(--bg-surface-2);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
-.mail-page .stat .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-tertiary);display:flex;align-items:center;gap:6px}
+.mail-page .stat-row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:4px}
+.mail-page .stat{flex:1 1 150px;min-width:0;background:var(--bg-surface-2);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+@media (min-width:761px) and (max-width:1200px){.mail-page .stat-row:has(>.stat:nth-child(5)) .stat{flex-basis:200px}}
+.mail-page .stat .lbl{font-size:13px;color:var(--text-tertiary);display:flex;align-items:center;gap:6px}
 .mail-page .stat .lbl svg{width:14px;height:14px}
-.mail-page .stat .val{font-size:18px;font-weight:600;color:var(--text-primary);display:flex;align-items:center;gap:8px}
+.mail-page .stat .val{font:650 20px/1.2 var(--font-display);font-variant-numeric:tabular-nums;color:var(--text-primary);display:flex;align-items:center;gap:8px}
 .mail-page .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
 .mail-page .dot.ok{background:var(--emerald-400);box-shadow:0 0 0 3px var(--emerald-glow)}
 .mail-page .dot.off{background:var(--slate-500)}
 .mail-page .dot.warn{background:var(--orange-400);box-shadow:0 0 0 3px var(--orange-glow)}
-.mail-page .domain-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.mail-page .domain-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mail-page .domain-add{display:flex;gap:8px;margin-left:auto;flex:0 1 auto;flex-wrap:wrap}
+@media (max-width:600px){.mail-page .domain-add{width:100%;margin-left:0}.mail-page .domain-add .input{flex:1 1 140px;max-width:none!important}}
 .mail-page .domain-chips{display:flex;gap:6px;flex-wrap:wrap}
-.mail-page .dns-note{font-size:11px;color:var(--text-tertiary);margin-top:3px}
-.mail-page h4.sec{margin:2px 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-tertiary)}
+.mail-page .dns-note{font:12px/1.45 var(--font-sans);color:var(--text-tertiary);margin-top:3px}
+.mail-page h4.sec{margin:0 0 12px;font:600 15px/1.3 var(--font-sans)}
 </style>
 <div class="mail-page">
 <div class="page-header">
@@ -106,10 +109,11 @@ $totalMb = count($state['accounts']);
         <?php endforeach; ?>
         <?php if (!$domains): ?><span class="muted" style="font-size:13px">No mail domains yet — add one to create mailboxes.</span><?php endif; ?>
       </div>
-      <div style="flex:1 1 auto"></div>
-      <input class="input mono" id="domainInput" placeholder="example.com" style="max-width:200px">
+      <div class="domain-add">
+      <input class="input input-sm mono" id="domainInput" placeholder="example.com" aria-label="New mail domain" style="max-width:200px">
       <button class="btn btn-primary btn-sm" id="domainAdd"><i data-lucide="plus"></i>Add domain</button>
       <?php if ($selected !== ''): ?><button class="btn btn-danger btn-sm" data-domain-delete="<?= e($selected) ?>"><i data-lucide="trash-2"></i>Delete <?= e($selected) ?></button><?php endif; ?>
+      </div>
     </div>
   </div></div>
 
@@ -131,7 +135,7 @@ $totalMb = count($state['accounts']);
           <div class="stat"><span class="lbl"><i data-lucide="send"></i>Postfix (SMTP)</span><span class="val"><span class="dot <?= e($svcState((string) $status['postfix'])) ?>"></span><?= e(ucfirst((string) $status['postfix'])) ?></span></div>
           <div class="stat"><span class="lbl"><i data-lucide="inbox"></i>Dovecot (IMAP)</span><span class="val"><span class="dot <?= e($svcState((string) $status['dovecot'])) ?>"></span><?= e(ucfirst((string) $status['dovecot'])) ?></span></div>
           <div class="stat"><span class="lbl"><i data-lucide="shield-check"></i>OpenDKIM</span><span class="val"><span class="dot <?= e($svcState((string) $status['opendkim'])) ?>"></span><?= e(ucfirst((string) $status['opendkim'])) ?></span></div>
-          <div class="stat"><span class="lbl"><i data-lucide="at-sign"></i>Mailboxes</span><span class="val"><?= (int) $totalMb ?> · <?= count($domains) ?> domain<?= count($domains) === 1 ? '' : 's' ?></span></div>
+          <div class="stat"><span class="lbl"><i data-lucide="at-sign"></i>Mailboxes on <?= count($domains) ?> domain<?= count($domains) === 1 ? '' : 's' ?></span><span class="val"><?= (int) $totalMb ?></span></div>
         </div>
         <div class="muted" style="font-size:13px;margin:16px 0 4px">
           Mail host <span class="mono"><?= e((string) $status['hostname']) ?></span><?php if (!empty($status['ip'])): ?> · IP <span class="mono"><?= e((string) $status['ip']) ?></span><?php endif; ?><br>
@@ -167,7 +171,7 @@ $totalMb = count($state['accounts']);
       <div id="mail-stats" data-tab-panel class="hidden card-pad">
         <div class="flex items-center gap-2" style="flex-wrap:wrap;margin-bottom:14px">
           <span class="field-label" style="margin:0">Period</span>
-          <select class="select" id="statsDays" style="width:auto">
+          <select class="select input-sm" id="statsDays" aria-label="Period" style="width:auto">
             <option value="7">Last 7 days</option>
             <option value="30" selected>Last 30 days</option>
             <option value="90">Last 90 days</option>
@@ -194,18 +198,18 @@ $totalMb = count($state['accounts']);
           <div class="card-header"><h3>Delivery activity</h3><span class="muted" id="statsChartHint">Messages per day</span></div>
           <div class="card-pad"><div style="height:260px"><canvas id="mailChart"></canvas></div></div>
         </div>
-        <div class="grid grid-2" style="gap:14px">
+        <div class="grid grid-2">
           <div class="card"><div class="card-header"><h3>Top senders</h3><span class="muted">outbound</span></div>
-            <div class="table-wrap"><table class="data-table"><thead><tr><th>Address</th><th style="text-align:right">Messages</th></tr></thead><tbody id="stSenders"></tbody></table></div></div>
+            <div class="table-wrap"><table class="data-table"><thead><tr><th>Address</th><th class="num">Messages</th></tr></thead><tbody id="stSenders"></tbody></table></div></div>
           <div class="card"><div class="card-header"><h3>Top recipients</h3><span class="muted">inbound</span></div>
-            <div class="table-wrap"><table class="data-table"><thead><tr><th>Address</th><th style="text-align:right">Messages</th></tr></thead><tbody id="stRecipients"></tbody></table></div></div>
+            <div class="table-wrap"><table class="data-table"><thead><tr><th>Address</th><th class="num">Messages</th></tr></thead><tbody id="stRecipients"></tbody></table></div></div>
         </div>
-        <div class="card" style="margin-top:14px"><div class="card-header"><h3>Mailbox storage</h3><span class="muted">on-disk maildirs</span></div>
-          <div class="table-wrap"><table class="data-table"><thead><tr><th>Mailbox</th><th>Messages</th><th>Unread</th><th style="text-align:right">Size</th></tr></thead><tbody id="stMailboxes"></tbody></table></div></div>
-        <div class="card" style="margin-top:14px"><div class="card-header"><div><h3>Outgoing queue</h3><span class="muted" id="mqSummary">Mail waiting to be delivered</span></div>
+        <div class="card" style="margin-top:16px"><div class="card-header"><h3>Mailbox storage</h3><span class="muted">on-disk maildirs</span></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Mailbox</th><th class="num">Messages</th><th class="num">Unread</th><th class="num">Size</th></tr></thead><tbody id="stMailboxes"></tbody></table></div></div>
+        <div class="card" style="margin-top:16px"><div class="card-header"><div><h3>Outgoing queue</h3><span class="muted" id="mqSummary">Mail waiting to be delivered</span></div>
           <div class="flex gap-2"><button class="btn btn-secondary btn-sm" type="button" id="mqRefresh"><i data-lucide="refresh-cw"></i>Refresh</button><button class="btn btn-secondary btn-sm" type="button" id="mqFlush"><i data-lucide="send"></i>Retry all now</button><button class="btn btn-danger btn-sm" type="button" id="mqDropDeferred"><i data-lucide="trash-2"></i>Delete deferred</button></div></div>
           <div class="table-wrap"><table class="data-table"><thead><tr><th>Queued</th><th>From</th><th>To</th><th class="num">Size</th><th>Why it is waiting</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="mqBody"><tr class="empty-row"><td colspan="6">Open this tab to load the queue.</td></tr></tbody></table></div></div>
-        <div class="card" style="margin-top:14px"><div class="card-header"><h3>Delivery problems</h3><span class="muted">bounced · deferred · rejected</span></div>
+        <div class="card" style="margin-top:16px"><div class="card-header"><h3>Delivery problems</h3><span class="muted">bounced · deferred · rejected</span></div>
           <div class="table-wrap"><table class="data-table"><thead><tr><th>When</th><th>Type</th><th>Address</th><th>Reason</th></tr></thead><tbody id="stProblems"></tbody></table></div></div>
       </div>
 
@@ -216,28 +220,28 @@ $totalMb = count($state['accounts']);
         <?php else: ?>
           <h4 class="sec">Mailboxes on <?= e($selected) ?></h4>
           <?php if (!mail_sieve_available()): ?><div class="notice notice-info" style="margin-bottom:12px"><i data-lucide="info"></i><div>Autoresponders need Dovecot’s Sieve plugin. <button class="btn btn-secondary btn-sm" type="button" id="mbSieveInstall">Install it</button></div></div><?php endif; ?>
-          <div class="table-wrap"><table class="data-table" id="mailboxTable"><thead><tr><th>Address</th><th>Quota</th><th>Autoresponder</th><th>Created</th><th></th></tr></thead><tbody>
+          <div class="table-wrap"><table class="data-table" id="mailboxTable"><thead><tr><th>Address</th><th>Quota</th><th>Autoresponder</th><th>Created</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
             <?php foreach ($mailboxes as $m): $reply = (array) ($m['autoreply'] ?? []); $replyOn = !empty($reply['enabled']) && (empty($reply['until']) || strtotime($reply['until'] . ' 23:59:59') >= time()); ?>
               <tr data-bulk-id="<?= e((string) $m['email']) ?>">
                 <td class="mono"><?= e((string) $m['email']) ?></td>
                 <td class="mono text-tertiary" data-sort-value="<?= (int) ($m['quota_mb'] ?? 0) ?>"><?= !empty($m['quota_mb']) ? e(human_bytes((int) $m['quota_mb'] * 1048576, 0)) : 'Unlimited' ?></td>
                 <td><?= $replyOn ? '<span class="badge badge-emerald">On' . (!empty($reply['until']) ? ' until ' . e(fmt_datetime($reply['until'], false)) : '') . '</span>' : '<span class="text-tertiary">Off</span>' ?></td>
-                <td class="mono text-tertiary"><?= e(substr((string) ($m['created'] ?? ''), 0, 10)) ?></td>
-                <td style="text-align:right;white-space:nowrap">
+                <td class="text-tertiary nowrap"><?= e(!empty($m['created']) ? fmt_datetime($m['created'], false) : '—') ?></td>
+                <td class="actions-col">
                   <div class="flex items-center" style="justify-content:flex-end;gap:2px">
                     <button class="icon-btn" type="button" data-account-quota="<?= e((string) $m['email']) ?>" data-quota="<?= (int) ($m['quota_mb'] ?? 0) ?>" title="Set storage quota"><i data-lucide="hard-drive"></i></button>
                     <button class="icon-btn" type="button" data-account-reply="<?= e(js_json(['email' => (string) $m['email']] + $reply)) ?>" title="Autoresponder"><i data-lucide="reply"></i></button>
-                    <button class="icon-btn" data-account-passwd="<?= e((string) $m['email']) ?>" title="Change password"><i data-lucide="key-round"></i></button>
-                    <button class="icon-btn" style="color:var(--red-400)" data-account-delete="<?= e((string) $m['email']) ?>" title="Delete mailbox"><i data-lucide="trash-2"></i></button>
+                    <button class="icon-btn" type="button" data-account-passwd="<?= e((string) $m['email']) ?>" title="Change password"><i data-lucide="key-round"></i></button>
+                    <button class="icon-btn danger" data-account-delete="<?= e((string) $m['email']) ?>" title="Delete mailbox"><i data-lucide="trash-2"></i></button>
                   </div>
                 </td>
               </tr>
             <?php endforeach; ?>
             <?php if (!$mailboxes): ?><tr><td colspan="5" class="text-tertiary" style="text-align:center;padding:24px">No mailboxes yet — add one below.</td></tr><?php endif; ?>
           </tbody><tfoot><tr>
-            <td><div class="flex items-center gap-1"><input class="input mono" id="mbUser" placeholder="user" style="max-width:130px"><span class="mono muted">@<?= e($selected) ?></span></div></td>
-            <td colspan="3"><input class="input" id="mbPass" type="password" placeholder="Password (min 12)" autocomplete="new-password"></td>
-            <td style="text-align:right"><button class="btn btn-primary btn-sm" id="mbAdd"><i data-lucide="plus"></i>Add mailbox</button></td>
+            <td><div class="flex items-center gap-1"><input class="input input-sm mono" id="mbUser" placeholder="user" aria-label="New mailbox name" style="max-width:160px"><span class="mono muted">@<?= e($selected) ?></span></div></td>
+            <td colspan="3"><input class="input input-sm" id="mbPass" type="password" placeholder="Password (at least 12 characters)" aria-label="New mailbox password" autocomplete="new-password"></td>
+            <td class="actions-col"><button class="btn btn-primary btn-sm" id="mbAdd"><i data-lucide="plus"></i>Add mailbox</button></td>
           </tr></tfoot></table></div>
         <?php endif; ?>
       </div>
@@ -248,19 +252,19 @@ $totalMb = count($state['accounts']);
           <div class="empty-state"><div class="es-icon"><i data-lucide="forward"></i></div><div style="font-weight:600">No domains yet</div><div style="font-size:13px;margin-top:4px">Add a mail domain to create aliases and forwarders.</div></div>
         <?php else: ?>
           <h4 class="sec">Aliases &amp; forwarders on <?= e($selected) ?></h4>
-          <div class="table-wrap"><table class="data-table"><thead><tr><th>Alias address</th><th>Forwards to</th><th></th></tr></thead><tbody>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Alias address</th><th>Forwards to</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
             <?php foreach ($aliases as $a): ?>
               <tr>
                 <td class="mono"><?= e((string) $a['from']) ?></td>
                 <td class="mono text-tertiary"><?= e((string) $a['to']) ?></td>
-                <td style="text-align:right"><button class="icon-btn" style="color:var(--red-400)" data-alias-delete-from="<?= e((string) $a['from']) ?>" data-alias-delete-to="<?= e((string) $a['to']) ?>" title="Delete alias"><i data-lucide="trash-2"></i></button></td>
+                <td class="actions-col"><button class="icon-btn danger" type="button" data-alias-delete-from="<?= e((string) $a['from']) ?>" data-alias-delete-to="<?= e((string) $a['to']) ?>" title="Delete alias"><i data-lucide="trash-2"></i></button></td>
               </tr>
             <?php endforeach; ?>
             <?php if (!$aliases): ?><tr><td colspan="3" class="text-tertiary" style="text-align:center;padding:24px">No aliases yet — add one below.</td></tr><?php endif; ?>
           </tbody><tfoot><tr>
-            <td><div class="flex items-center gap-1"><input class="input mono" id="alUser" placeholder="info, or * for catch-all" style="max-width:170px" title="Use * to catch mail for every address on this domain that has no mailbox or alias"><span class="mono muted">@<?= e($selected) ?></span></div></td>
-            <td><input class="input mono" id="alDest" placeholder="destination@example.com"></td>
-            <td style="text-align:right"><button class="btn btn-primary btn-sm" id="alAdd"><i data-lucide="plus"></i>Add alias</button></td>
+            <td><div class="flex items-center gap-1"><input class="input input-sm mono" id="alUser" placeholder="info" aria-label="New alias name" style="max-width:160px" title="Use * to catch mail for every address on this domain that has no mailbox or alias"><span class="mono muted">@<?= e($selected) ?></span></div></td>
+            <td><input class="input input-sm mono" id="alDest" placeholder="destination@example.com" aria-label="Forward to"></td>
+            <td class="actions-col"><button class="btn btn-primary btn-sm" id="alAdd"><i data-lucide="plus"></i>Add alias</button></td>
           </tr></tfoot></table></div>
         <?php endif; ?>
       </div>
@@ -270,17 +274,17 @@ $totalMb = count($state['accounts']);
         <?php if ($selected === ''): ?>
           <div class="empty-state"><div class="es-icon"><i data-lucide="shield-check"></i></div><div style="font-weight:600">No domains yet</div><div style="font-size:13px;margin-top:4px">Add a mail domain to see its deliverability records.</div></div>
         <?php else: ?>
-          <div class="notice notice-warning" style="margin-bottom:14px"><i data-lucide="info"></i>
+          <div class="notice notice-info" style="margin-bottom:16px"><i data-lucide="info"></i>
             <div><strong>Add these records wherever <?= e($selected) ?>'s DNS is hosted.</strong>
               <div>MX + SPF + DKIM + DMARC together let this server send mail that lands in the inbox.<?php if (in_array($selected, $managedZones, true)): ?> Since this is a panel-managed zone, you can publish them automatically.<?php endif; ?></div></div>
           </div>
-          <div class="table-wrap"><table class="data-table"><thead><tr><th>Type</th><th>Name</th><th>Value</th><th></th></tr></thead><tbody>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Type</th><th>Name</th><th>Value</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
             <?php foreach ($dnsRecords as $r): $val = ($r['type'] === 'MX' ? ((int) $r['priority'] . ' ') : '') . $r['value']; ?>
               <tr>
                 <td><span class="badge <?= e($dnsBadge[$r['type']] ?? 'badge-slate') ?>"><?= e($r['type']) ?></span></td>
                 <td class="mono"><?= e((string) $r['name']) ?></td>
-                <td class="mono text-tertiary" style="max-width:460px;white-space:normal;word-break:break-all"><?= e($val) ?><div class="dns-note"><?= e((string) ($r['note'] ?? '')) ?></div></td>
-                <td style="text-align:right"><button class="icon-btn" data-copy="<?= e($val) ?>" title="Copy value"><i data-lucide="copy"></i></button></td>
+                <td class="mono text-tertiary cell-wrap"><?= e($val) ?><div class="dns-note"><?= e((string) ($r['note'] ?? '')) ?></div></td>
+                <td class="actions-col"><button class="icon-btn" type="button" data-copy="<?= e($val) ?>" title="Copy value"><i data-lucide="copy"></i></button></td>
               </tr>
             <?php endforeach; ?>
           </tbody></table></div>
@@ -298,7 +302,7 @@ $totalMb = count($state['accounts']);
             <span class="val"><span class="dot ok"></span>Installed</span>
           </div></div>
           <div style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-            <a class="btn btn-primary" href="<?= e((string) $wmUrl) ?>" target="_blank" rel="noopener"><i data-lucide="external-link"></i>Open Webmail</a>
+            <a class="btn btn-primary" href="<?= e((string) $wmUrl) ?>" target="_blank" rel="noopener"><i data-lucide="external-link"></i>Open webmail</a>
             <span class="mono" style="color:var(--blue-400)"><?= e((string) $wmUrl) ?></span>
           </div>
           <div class="muted" style="font-size:13px;margin-top:12px">Users log in with their full email address and mailbox password.</div>
@@ -335,7 +339,7 @@ $totalMb = count($state['accounts']);
     <label class="modal-option"><input type="checkbox" id="mbReplyOn"><span>Send automatic replies</span></label>
     <div><label class="field-label" for="mbReplySubject">Subject</label><input class="input" id="mbReplySubject" maxlength="200"></div>
     <div><label class="field-label" for="mbReplyBody">Message</label><textarea class="input" id="mbReplyBody" rows="8" maxlength="8000"></textarea></div>
-    <div class="grid grid-2"><div><label class="field-label" for="mbReplyDays">Reply to the same sender at most every (days)</label><input class="input mono" id="mbReplyDays" type="number" min="1" max="30" value="1"></div>
+    <div class="grid grid-2"><div><label class="field-label" for="mbReplyDays">Repeat after (days)</label><input class="input mono" id="mbReplyDays" type="number" min="1" max="30" value="1"></div>
     <div><label class="field-label" for="mbReplyUntil">Until <span class="text-tertiary">(optional)</span></label><input class="input" id="mbReplyUntil" type="date"></div></div>
   </div></div>
   <div class="drawer-footer"><button class="btn btn-secondary" type="button" data-close-reply>Cancel</button><button class="btn btn-primary" type="button" id="mbReplySave"><i data-lucide="save"></i>Save</button></div></div></div>
@@ -460,7 +464,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (res.ok) { toast('Mailbox deleted', 'success'); reload(); } else toast(res.error || 'Failed', 'error');
   }));
   document.querySelectorAll('[data-account-passwd]').forEach(b => b.addEventListener('click', async () => {
-    const pw = await window.Nebula.prompt({ title: 'Change mailbox password', label: 'New password for ' + b.dataset.accountPasswd, type: 'password', autocomplete: 'new-password', validate: (v) => v.length >= 12 ? '' : 'Use at least 12 characters.', confirmLabel: 'Change password' });
+    const pw = await window.Nebula.prompt({ title: 'Change mailbox password', icon: 'key-round', label: 'New password for ' + b.dataset.accountPasswd, type: 'password', autocomplete: 'new-password', validate: (v) => v.length >= 12 ? '' : 'Use at least 12 characters.', confirmLabel: 'Change password' });
     if (pw === null) return;
     const res = await apiPost('mail', { action: 'account-passwd', email: b.dataset.accountPasswd, password: pw });
     if (res.ok) { toast('Password changed', 'success'); } else toast(res.error || 'Failed', 'error');
@@ -468,7 +472,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Quotas and autoresponders
   document.querySelectorAll('[data-account-quota]').forEach((b) => b.addEventListener('click', async () => {
-    const value = await window.Nebula.prompt({ title: 'Storage quota for ' + b.dataset.accountQuota, label: 'Megabytes (0 = unlimited)', value: b.dataset.quota || '0', mono: true,
+    const value = await window.Nebula.prompt({ title: 'Storage quota for ' + b.dataset.accountQuota, icon: 'hard-drive', label: 'Megabytes (0 = unlimited)', value: b.dataset.quota || '0', mono: true,
       validate: (v) => /^\d{1,8}$/.test(v) ? '' : 'Enter a whole number of megabytes.', confirmLabel: 'Set quota' });
     if (value === null) return;
     const res = await apiPost('mail', { action: 'account-quota', email: b.dataset.accountQuota, quota_mb: Number(value) });
@@ -584,7 +588,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const ctx = document.getElementById('mailChart');
     if (ctx && window.Chart) {
-      const labels = s.timeline.map(d => d.date.slice(5));
+      const labels = s.timeline.map(d => { const [, m, day] = d.date.split('-').map(Number); return day + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]; });
       if (statsChart) statsChart.destroy();
       const tc = (name, fallback) => Nebula.cssVar(name) || fallback;
       statsChart = new Chart(ctx, {
@@ -593,36 +597,39 @@ document.addEventListener('DOMContentLoaded', () => {
           labels,
           datasets: [
             { label: 'Sent', data: s.timeline.map(d => d.sent), borderColor: tc('--accent', '#3CC4B8'), backgroundColor: Nebula.withAlpha(tc('--accent', '#3CC4B8'), .1), fill: true, tension: .35, pointRadius: 0, borderWidth: 1.75 },
-            { label: 'Received', data: s.timeline.map(d => d.received), borderColor: tc('--ok', '#4CC27E'), backgroundColor: Nebula.withAlpha(tc('--ok', '#4CC27E'), .1), fill: true, tension: .35, pointRadius: 0, borderWidth: 1.75 },
+            { label: 'Received', data: s.timeline.map(d => d.received), borderColor: tc('--violet', '#A99BF0'), backgroundColor: Nebula.withAlpha(tc('--violet', '#A99BF0'), .1), fill: true, tension: .35, pointRadius: 0, borderWidth: 1.75 },
             { label: 'Rejected', data: s.timeline.map(d => d.rejected), borderColor: tc('--warn', '#E0A84A'), tension: .35, pointRadius: 0, borderWidth: 1.75 },
           ],
         },
         options: {
           maintainAspectRatio: false, animation: false,
           plugins: { legend: { position: 'top', labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true } } },
-          scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: tc('--chart-grid', 'rgba(128,128,128,.1)') }, ticks: { precision: 0 } } },
+          scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 18 } }, y: { beginAtZero: true, grid: { color: tc('--chart-grid', 'rgba(128,128,128,.1)') }, ticks: { precision: 0 } } },
         },
       });
     }
 
     const senders = document.getElementById('stSenders'); senders.innerHTML = '';
-    s.top_senders.forEach(r => senders.append(mkRow([[r.address, 'mono'], [String(r.count), 'mono', 'text-align:right']])));
+    s.top_senders.forEach(r => senders.append(mkRow([[r.address, 'mono'], [r.count.toLocaleString('en'), 'num']])));
     if (!s.top_senders.length) emptyRow(senders, 2, 'No outbound mail in this period.');
 
     const recips = document.getElementById('stRecipients'); recips.innerHTML = '';
-    s.top_recipients.forEach(r => recips.append(mkRow([[r.address, 'mono'], [String(r.count), 'mono', 'text-align:right']])));
+    s.top_recipients.forEach(r => recips.append(mkRow([[r.address, 'mono'], [r.count.toLocaleString('en'), 'num']])));
     if (!s.top_recipients.length) emptyRow(recips, 2, 'No inbound mail in this period.');
 
     const boxes = document.getElementById('stMailboxes'); boxes.innerHTML = '';
     s.mailboxes.forEach(m => boxes.append(mkRow([
-      [m.email, 'mono'], [String(m.messages), 'mono'], [String(m.unread), 'mono'], [fmtBytes(m.bytes), 'mono', 'text-align:right'],
+      [m.email, 'mono'], [m.messages.toLocaleString('en'), 'num'], [m.unread.toLocaleString('en'), 'num'], [fmtBytes(m.bytes), 'num'],
     ])));
     if (!s.mailboxes.length) emptyRow(boxes, 4, 'No maildirs on disk yet.');
 
     const probs = document.getElementById('stProblems'); probs.innerHTML = '';
-    s.recent.forEach(p => probs.append(mkRow([
-      [p.time, 'mono text-tertiary'], [p.kind], [p.address, 'mono'], [p.detail, 'text-tertiary', 'white-space:normal'],
-    ])));
+    const kindBadge = { bounced: 'badge-red', deferred: 'badge-orange', rejected: 'badge-slate' };
+    s.recent.forEach(p => {
+      const row = mkRow([[p.time ? Nebula.fmtDate(p.time.replace(' ', 'T')) : '—', 'text-tertiary nowrap'], [''], [p.address, 'mono'], [p.detail, 'text-tertiary']]);
+      const badge = document.createElement('span'); badge.className = 'badge ' + (kindBadge[p.kind] || 'badge-slate'); badge.textContent = p.kind.replace(/^\w/, (c) => c.toUpperCase());
+      row.cells[1].append(badge); probs.append(row);
+    });
     if (!s.recent.length) emptyRow(probs, 4, 'No bounced, deferred or rejected mail — nice.');
   }
 

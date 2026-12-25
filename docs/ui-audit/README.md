@@ -556,3 +556,31 @@ Docker tabs carry count badges; PHP and Users tabs do not.
 
 
 After-fix screenshots are in [`after/`](after/).
+
+---
+
+## Follow-up audit, December 2026
+
+> **Status: every finding below is fixed.**
+
+**Method.** The October audit had no privileged helper, so pages such as Docker, Security, Email, Services and Backups could only be seen in their "unavailable" state. This time a stand-in `nebula-helper` returned realistic data, including deliberately awkward cases: very long domains, file names and image digests, a DKIM key, an expired certificate, a failed service and a restarting container. Every page was captured at 1440, 1100, 820 and 390 px, with both themes covered on desktop and phone. Tabs, drawers, dialogs and menus were opened as well, and the panel was repeated with no helper, with no data, as an operator and as an auditor. Each capture was also checked by script for overflow, clipped text, contrast below WCAG AA, missing icons, controls without a name, uneven control heights and console errors.
+
+**Limits.** The data came from a stand-in, not from real services, and only Chromium was used. phpMyAdmin and Roundcube are separate applications and were not audited.
+
+| Area | What was wrong | What changed |
+|---|---|---|
+| Phone tables | Wide tables scrolled sideways, with their actions out of view | Below 700 px each row becomes a labelled card with its actions (`.table-stack`; opt out with `data-nostack`) |
+| Laptop and tablet tables | Long values were squeezed to a few characters per line, or columns sat under the action buttons | `.cell-wrap`, `.cell-fill` and `.hide-lg`; DNS zones stack above the records below 1200 px; long record values end after four lines |
+| Phone menus | Jobs and Notifications ran off the left edge | Top-bar menus span the screen on phones |
+| Alignment | Buttons and inputs differed in height, and form buttons did not line up with their fields | One `--control-h` for both; `.form-grid` aligns fields by their label |
+| Colour | Some light-theme text was below AA; one undefined token left hover states invisible | Darker status and accent tokens; `--surface-hover` replaced by `--bg-surface-hover`; calmer notices |
+| Tabs | A tab opened from a link did not load its data (Fail2Ban, ModSecurity) | Restoring a tab now runs the same code as clicking it |
+| Security | Firewall rules were shown as raw UFW output | `fw_rule_parts()` splits them into port, action, source and note |
+| Databases | Granting access meant typing the database name | The dialog offers a list |
+| Services | Summary cards repeated the table below them | Cards removed; service names open their tab |
+| Website page | The Files tab was plain text | Linked files with icons and sizes, opening in the shared editor |
+| Search box | Pages that only mentioned a word could rank above the page with that name | Name matches come first |
+| Dates and numbers | "Sept" and "01 Dec" in some places | One format everywhere: `6 Sep 2026` |
+| Copy | Counts such as "1 rules", internal paths, raw status words | Plurals, website names instead of folder IDs, plain labels |
+
+`tests/smoke.php` covers the firewall rule parser and checks that every file icon is in the bundled icon set.

@@ -25,14 +25,14 @@ $kindLabels = ['manual' => ['Manual', 'badge-slate'], 'scheduled' => ['Scheduled
   </div>
 </div>
 
-<div class="grid grid-main-side" style="margin-bottom:16px">
+<div class="grid grid-2" style="margin-bottom:16px;align-items:start">
   <div class="card">
     <div class="card-header"><h3>Create backup</h3></div>
     <div class="card-pad">
       <?php if (!$sites): ?>
       <?= requirement_missing('globe', 'No websites to back up yet', 'Backups archive a managed website’s files and linked databases. Create a website first.', [['label' => 'Add website', 'href' => url('websites') . '#add', 'icon' => 'plus', 'primary' => true]], false) ?>
       <?php else: ?>
-      <form class="form-grid" id="bkForm" style="--cols:minmax(0,1fr) minmax(0,220px)" novalidate>
+      <form class="form-grid" id="bkForm" style="--cols:repeat(2,minmax(0,1fr))" novalidate>
         <div>
           <label class="field-label" for="bkSite">Website<span class="req" aria-hidden="true">*</span></label>
           <select class="select" id="bkSite" required data-required-message="Choose the website to back up.">
@@ -58,7 +58,7 @@ $kindLabels = ['manual' => ['Manual', 'badge-slate'], 'scheduled' => ['Scheduled
     <div class="card-header"><h3>Schedule</h3><span class="badge <?= $schedule['enabled'] ? 'badge-emerald' : 'badge-slate' ?>" id="bsBadge"><span class="bdot"></span><?= $schedule['enabled'] ? 'On' : 'Off' ?></span></div>
     <form class="card-pad form-stack" id="bsForm" novalidate>
       <label class="check-line"><input type="checkbox" id="bsEnabled"<?= $schedule['enabled'] ? ' checked' : '' ?>><span>Back up automatically</span></label>
-      <div class="form-grid" style="--cols:1fr 1fr">
+      <div class="form-grid" style="--cols:repeat(auto-fit,minmax(140px,1fr))">
         <div>
           <label class="field-label" for="bsFrequency">Frequency</label>
           <select class="select" id="bsFrequency">
@@ -99,7 +99,7 @@ $kindLabels = ['manual' => ['Manual', 'badge-slate'], 'scheduled' => ['Scheduled
       <?php endif; ?>
       <div class="field-help">
         <?php if ($nextRun): ?>Next run: <strong><?= e(fmt_datetime($nextRun)) ?></strong>. <?php endif; ?>
-        <?php if ($last): ?>Last run <?= e(fmt_datetime((int) $last['at'])) ?>: <?= (int) $last['created'] ?> created<?= !empty($last['failed']) ? ', <span style="color:var(--crit)">' . count($last['failed']) . ' failed</span>' : '' ?><?= !empty($last['pruned']) ? ', ' . (int) $last['pruned'] . ' old removed' : '' ?>.<?php endif; ?>
+        <?php if ($last && !empty($last['at'])): ?>Last run <?= e(fmt_datetime((int) $last['at'])) ?>: <?= (int) $last['created'] ?> created<?= !empty($last['failed']) ? ', <span style="color:var(--crit)">' . count($last['failed']) . ' failed</span>' : '' ?><?= !empty($last['pruned']) ? ', ' . (int) $last['pruned'] . ' old removed' : '' ?>.<?php endif; ?>
         Manual backups are never removed automatically.
       </div>
       <div class="flex gap-2" style="flex-wrap:wrap">
@@ -113,10 +113,10 @@ $kindLabels = ['manual' => ['Manual', 'badge-slate'], 'scheduled' => ['Scheduled
 <div class="card">
   <div class="card-header">
     <h3>Archives</h3>
-    <div class="flex gap-2" style="flex-wrap:wrap">
+    <div class="header-tools">
     <button class="btn btn-secondary btn-sm" type="button" id="bkSystem" title="Web server, certificates, mail, DNS and panel settings — not website files or mailboxes"><i data-lucide="server-cog"></i>Back up server config</button>
     <?php if ($sites): ?>
-    <select class="select" id="bkFilter" aria-label="Show backups for" style="width:auto;min-width:200px">
+    <select class="select input-sm" id="bkFilter" aria-label="Show backups for">
       <option value="">All websites</option>
       <?php foreach ($sites as $site): ?><option value="<?= e($site['id']) ?>"<?= $filterSite === $site['id'] ? ' selected' : '' ?>><?= e($site['domain']) ?></option><?php endforeach; ?>
     </select>
@@ -129,11 +129,11 @@ $kindLabels = ['manual' => ['Manual', 'badge-slate'], 'scheduled' => ['Scheduled
       <tbody id="bkBody">
         <?php foreach ($backups as $b): [$kindLabel, $kindClass] = $kindLabels[$b['kind']] ?? $kindLabels['manual']; ?>
           <tr data-file="<?= e($b['file']) ?>">
-            <td>
-              <div class="mono" style="font-size:13px;word-break:break-all"><?= e($b['file']) ?></div>
-              <div class="text-tertiary" style="font-size:12px;margin-top:2px"><?= e($b['kind'] === 'system' ? 'Server configuration' : ($b['domain'] !== '' ? $b['domain'] : 'Unknown website')) ?> · <span class="badge <?= e($kindClass) ?>"><?= e($kindLabel) ?></span><?php if ($b['offsite_at'] !== ''): ?> <span class="badge badge-emerald" title="Copied off-site <?= e(fmt_datetime((int) strtotime($b['offsite_at']))) ?>"><i data-lucide="cloud" style="width:11px;height:11px;vertical-align:-1px"></i> Off-site</span><?php endif; ?></div>
+            <td class="cell-wrap">
+              <div class="mono" style="font-size:13px"><?= e($b['file']) ?></div>
+              <div class="text-tertiary" style="font-size:12px;margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:6px"><span><?= e($b['kind'] === 'system' ? 'Server configuration' : ($b['domain'] !== '' ? $b['domain'] : 'Unknown website')) ?></span><span class="badge <?= e($kindClass) ?>"><?= e($kindLabel) ?></span><?php if ($b['offsite_at'] !== ''): ?> <span class="badge badge-emerald" title="Copied off-site <?= e(fmt_datetime((int) strtotime($b['offsite_at']))) ?>"><i data-lucide="cloud" style="width:11px;height:11px;vertical-align:-1px"></i> Off-site</span><?php endif; ?></div>
             </td>
-            <td><?php if ($b['kind'] === 'system'): ?><span class="badge badge-orange"><i data-lucide="key-round" style="width:11px;height:11px;vertical-align:-1px"></i> Configuration &amp; keys</span><?php else: ?><span class="badge badge-slate"><i data-lucide="folder" style="width:11px;height:11px;vertical-align:-1px"></i> Files</span><?php endif; ?><?php foreach ($b['databases'] as $db): ?> <span class="badge badge-blue mono"><i data-lucide="database" style="width:11px;height:11px;vertical-align:-1px"></i> <?= e($db) ?></span><?php endforeach; ?></td>
+            <td><div class="port-list"><?php if ($b['kind'] === 'system'): ?><span class="badge badge-orange"><i data-lucide="key-round" style="width:11px;height:11px;vertical-align:-1px"></i> Configuration &amp; keys</span><?php else: ?><span class="badge badge-slate"><i data-lucide="folder" style="width:11px;height:11px;vertical-align:-1px"></i> Files</span><?php endif; ?><?php foreach ($b['databases'] as $db): ?> <span class="badge badge-blue mono"><i data-lucide="database" style="width:11px;height:11px;vertical-align:-1px"></i> <?= e($db) ?></span><?php endforeach; ?></div></td>
             <td class="mono text-tertiary num"><?= e(human_bytes($b['size'])) ?></td>
             <td class="text-tertiary" style="white-space:nowrap"><?= e(fmt_datetime($b['mtime'])) ?></td>
             <td class="actions-col" style="white-space:nowrap">
@@ -156,7 +156,7 @@ $kindLabels = ['manual' => ['Manual', 'badge-slate'], 'scheduled' => ['Scheduled
 <div class="card" style="margin-top:16px" id="offsite">
   <div class="card-header"><div><h3>Off-site copies</h3><span class="muted">Encrypted on this server, then stored in S3-compatible object storage (AWS S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO…)</span></div>
     <span class="badge <?= $offsite['enabled'] ? 'badge-emerald' : 'badge-slate' ?>"><span class="bdot"></span><?= $offsite['enabled'] ? 'On' : 'Off' ?></span></div>
-  <form class="card-pad form-grid" id="osForm" style="--cols:repeat(auto-fit,minmax(220px,1fr))" novalidate>
+  <form class="card-pad form-grid" id="osForm" style="--cols:repeat(auto-fill,minmax(230px,1fr))" novalidate>
     <div style="grid-column:1/-1"><label class="check-line"><input type="checkbox" id="osEnabled"<?= $offsite['enabled'] ? ' checked' : '' ?>><span>Copy every scheduled backup off-site</span></label></div>
     <div><label class="field-label" for="osEndpoint">Endpoint</label><input class="input mono" id="osEndpoint" value="<?= e($offsite['endpoint']) ?>" placeholder="https://s3.eu-central-1.amazonaws.com" autocomplete="off"></div>
     <div><label class="field-label" for="osRegion">Region</label><input class="input mono" id="osRegion" value="<?= e($offsite['region']) ?>" placeholder="us-east-1" autocomplete="off"></div>
@@ -165,7 +165,7 @@ $kindLabels = ['manual' => ['Manual', 'badge-slate'], 'scheduled' => ['Scheduled
     <div><label class="field-label" for="osAccess">Access key ID</label><input class="input mono" id="osAccess" value="<?= e($offsite['access_key']) ?>" autocomplete="off"></div>
     <div><label class="field-label" for="osSecret">Secret access key</label><input class="input mono" id="osSecret" type="password" placeholder="<?= $offsite['has_secret'] ? '•••••••• (saved — leave blank to keep)' : '' ?>" autocomplete="new-password"></div>
     <div><label class="field-label" for="osKeep">Keep off-site</label><input class="input mono" id="osKeep" type="number" min="1" max="365" value="<?= (int) $offsite['keep'] ?>"><div class="field-help">automatic copies per website</div></div>
-    <div style="align-self:center"><label class="check-line"><input type="checkbox" id="osPathStyle"<?= $offsite['path_style'] ? ' checked' : '' ?>><span>Path-style addresses <span class="text-tertiary">(MinIO, most non-AWS)</span></span></label></div>
+    <div class="form-action"><label class="check-line"><input type="checkbox" id="osPathStyle"<?= $offsite['path_style'] ? ' checked' : '' ?>><span>Path-style addresses <span class="text-tertiary">(MinIO, most non-AWS)</span></span></label></div>
     <div style="grid-column:1/-1" class="field-help">Encryption: <span class="mono">openssl aes-256-cbc, pbkdf2</span>. <?= $offsite['has_passphrase'] ? 'A passphrase is set.' : 'A passphrase is generated when you first save.' ?> Without it the copies cannot be decrypted, so keep it somewhere safe off this server. Decrypt by hand with <span class="mono">openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in FILE.enc -out FILE</span>.
       <?php if ($offsite['enabled'] && is_array($offsite['last_result'])): ?><br>Last upload <?= e(fmt_datetime((int) $offsite['last_result']['at'])) ?>: <?= (int) $offsite['last_result']['uploaded'] ?> copied<?= !empty($offsite['last_result']['failed']) ? ', <span style="color:var(--crit)">' . count($offsite['last_result']['failed']) . ' failed</span>' : '' ?>.<?php endif; ?></div>
     <div style="grid-column:1/-1;flex-wrap:wrap" class="flex gap-2">
@@ -180,7 +180,7 @@ $kindLabels = ['manual' => ['Manual', 'badge-slate'], 'scheduled' => ['Scheduled
 
 <div class="modal-overlay hidden" id="bkRestoreModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bkRestoreTitle">
-    <div class="modal-header"><div class="modal-icon warning"><i data-lucide="history"></i></div><div><h2 class="modal-title" id="bkRestoreTitle">Restore backup</h2><div class="task-step mono" id="bkRestoreFile" style="word-break:break-all"></div></div></div>
+    <div class="modal-header"><div class="modal-icon warning"><i data-lucide="history"></i></div><div><h2 class="modal-title" id="bkRestoreTitle">Restore backup</h2><div class="task-step mono" id="bkRestoreFile" style="overflow-wrap:anywhere"></div></div></div>
     <form id="bkRestoreForm" novalidate>
       <div class="modal-body form-stack" style="white-space:normal">
         <div>

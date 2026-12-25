@@ -17,35 +17,6 @@ $currentPinned = in_array($rel, $fmState['pinned'], true);
 ?>
 <?php
 // --- Presentation helpers (local closures; do not affect the data block above) ---
-$fmIcon = static function (string $ext): array {
-    switch (strtolower($ext)) {
-        case 'php': case 'phtml':
-        case 'js': case 'mjs': case 'ts': case 'jsx': case 'tsx':
-        case 'json': case 'yml': case 'yaml':
-        case 'html': case 'htm': case 'css': case 'scss': case 'xml':
-            return ['file-code-2', 'var(--blue-400)'];
-        case 'jpg': case 'jpeg': case 'png': case 'gif': case 'webp': case 'svg': case 'bmp': case 'ico':
-            return ['image', 'var(--orange-400)'];
-        case 'mp4': case 'mov': case 'avi': case 'mkv': case 'webm':
-            return ['file-video', 'var(--purple-400)'];
-        case 'mp3': case 'wav': case 'flac': case 'ogg':
-            return ['file-audio', 'var(--purple-400)'];
-        case 'zip': case 'tar': case 'gz': case 'tgz': case 'rar': case '7z': case 'bz2':
-            return ['file-archive', 'var(--emerald-400)'];
-        case 'sql': case 'db': case 'sqlite':
-            return ['database', 'var(--blue-400)'];
-        case 'env':
-            return ['key-round', 'var(--red-400)'];
-        case 'pdf':
-            return ['file-text', 'var(--red-400)'];
-        case 'md': case 'markdown': case 'txt': case 'log':
-            return ['file-text', 'var(--text-tertiary)'];
-        case 'lock': case 'htpasswd':
-            return ['lock', 'var(--text-tertiary)'];
-        default:
-            return ['file', 'var(--text-tertiary)'];
-    }
-};
 $fmType = static function (string $ext): string {
     $e = strtolower($ext);
     $map = [
@@ -97,7 +68,7 @@ foreach ($listing['dirs'] as $d) {
     ];
 }
 foreach ($listing['files'] as $f) {
-    [$ic, $icColor] = $fmIcon($f['ext']);
+    [$ic, $icColor] = fm_icon($f['ext']);
     $fmEntries[] = [
         'name'     => $f['name'],
         'label'    => $f['label'] ?? $f['name'],
@@ -152,7 +123,7 @@ if ($rel !== '') {
     <div class="fm-toolbar">
       <div class="fm-crumbrow">
         <div class="fm-heading">
-          <h1 class="fm-title">File Manager</h1>
+          <h1 class="fm-title sr-only">File Manager</h1>
           <nav class="breadcrumb fm-breadcrumb" aria-label="Current folder">
             <i data-lucide="house" aria-hidden="true"></i>
             <?php foreach ($breadcrumbs as $i => $c): ?>
@@ -225,7 +196,7 @@ if ($rel !== '') {
           </div>
         <?php endforeach; ?>
         <?php foreach ($listing['files'] as $file): ?>
-          <?php [$treeIcon, $treeColor] = $fmIcon($file['ext']); ?>
+          <?php [$treeIcon, $treeColor] = fm_icon($file['ext']); ?>
           <a class="tree-node tree-file" href="<?= e(url('file-edit', ['path' => $file['rel']])) ?>" title="Edit <?= e($file['name']) ?>">
             <i data-lucide="<?= e($treeIcon) ?>" class="folder-ic" aria-hidden="true" style="color:<?= e($treeColor) ?>"></i><span><?= e($file['name']) ?></span>
           </a>
@@ -264,9 +235,6 @@ if ($rel !== '') {
               </tr>
             </thead>
             <tbody>
-              <?php if (!$fmEntries): ?>
-                <tr class="empty-row"><td colspan="8">This folder is empty. Drop files here or use Upload.</td></tr>
-              <?php endif; ?>
               <?php foreach ($fmEntries as $en): ?>
                 <tr data-ctx="true"
                     class="fm-row"
@@ -323,6 +291,7 @@ if ($rel !== '') {
               <?php endforeach; ?>
             </tbody>
           </table>
+          <?php if (!$fmEntries): ?><div class="empty-state"><div class="es-icon"><i data-lucide="folder-open"></i></div><div class="es-title">This folder is empty</div><div class="es-body">Drop files here or use Upload.</div></div><?php endif; ?>
         </div>
 
         <!-- Grid view -->
@@ -362,7 +331,7 @@ if ($rel !== '') {
           <div class="fm-collection-grid">
             <?php if (!$pinnedEntries): ?><div class="fm-empty-hint">Pin folders from Browse with the pin button to keep them here.</div><?php endif; ?>
             <?php foreach ($pinnedEntries as $pin): ?>
-              <a class="fm-collection-card" href="<?= e(url('files', ['path' => $pin['rel']])) ?>"><i data-lucide="folder-heart" aria-hidden="true"></i><div><strong><?= e($pin['name']) ?></strong><span class="mono"><?= e($pin['rel'] ?: '/') ?></span></div><i data-lucide="chevron-right" aria-hidden="true"></i></a>
+              <a class="fm-collection-card" href="<?= e(url('files', ['path' => $pin['rel']])) ?>"><i data-lucide="folder-heart" aria-hidden="true"></i><div><strong><?= e($pin['name']) ?></strong><span class="mono"><?= e('/' . fm_display_path($pin['rel'])) ?></span></div><i data-lucide="chevron-right" aria-hidden="true"></i></a>
             <?php endforeach; ?>
           </div>
         </div>
@@ -372,7 +341,7 @@ if ($rel !== '') {
           <div class="fm-collection-list">
             <?php if (!$recentEntries): ?><div class="fm-empty-hint">No recently accessed files yet.</div><?php endif; ?>
             <?php foreach ($recentEntries as $recent): ?>
-              <a class="fm-recent-row" href="<?= e(url('file-edit', ['path' => $recent['rel']])) ?>"><i data-lucide="file-clock" aria-hidden="true"></i><div><strong><?= e($recent['name']) ?></strong><span class="mono"><?= e($recent['rel']) ?></span></div><span><?= e(fmt_datetime($recent['mtime'])) ?></span><i data-lucide="chevron-right" aria-hidden="true"></i></a>
+              <a class="fm-recent-row" href="<?= e(url('file-edit', ['path' => $recent['rel']])) ?>"><i data-lucide="file-clock" aria-hidden="true"></i><div><strong><?= e($recent['name']) ?></strong><span class="mono"><?= e('/' . fm_display_path($recent['rel'])) ?></span></div><span><?= e(fmt_datetime($recent['mtime'])) ?></span><i data-lucide="chevron-right" aria-hidden="true"></i></a>
             <?php endforeach; ?>
           </div>
         </div>
@@ -457,6 +426,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const { apiGet, apiPost, toast, fmtBytes, fmtDate } = window.Nebula;
   const ask = window.Nebula.confirm, askText = window.Nebula.prompt, dialog = window.Nebula.dialog;
   const reload = () => setTimeout(() => location.reload(), 400);
+  // Site folders are named by ID on disk; show the domain, as the breadcrumb does.
+  const SITE_NAMES = <?= js_json((object) array_combine(array_map('basename', array_keys(fm_site_labels())), array_values(fm_site_labels()))) ?>;
+  const friendlyPath = (path) => String(path).replace(/(^|\/)([a-f0-9]{32})(?=\/|$)/, (whole, slash, id) => slash + (SITE_NAMES[id] || id));
   const csrf = () => document.querySelector('meta[name="csrf-token"]').content;
   const bindClick = (id, fn) => document.getElementById(id)?.addEventListener('click', fn);
   // Mirrors fm_valid_name() in lib/files.php (and the helper's valid_component).
@@ -492,7 +464,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---- Create / rename / chmod --------------------------------------------
   const createEntry = async (kind) => {
-    const name = await askText({ title: kind === 'dir' ? 'New folder' : 'New file', label: 'Name', placeholder: kind === 'dir' ? 'assets' : 'index.html', validate: validName, confirmLabel: 'Create' });
+    const name = await askText({ title: kind === 'dir' ? 'New folder' : 'New file', icon: kind === 'dir' ? 'folder-plus' : 'file-plus', label: 'Name', placeholder: kind === 'dir' ? 'assets' : 'index.html', validate: validName, confirmLabel: 'Create' });
     if (!name) return;
     const res = await apiPost(kind === 'dir' ? 'file-mkdir' : 'file-mkfile', { dir: CURDIR, name });
     if (res.ok) { toast(kind === 'dir' ? 'Folder created' : 'File created', 'success'); reload(); }
@@ -502,14 +474,14 @@ document.addEventListener('DOMContentLoaded', () => {
   bindClick('fmNewFile', () => createEntry('file'));
 
   const renameEntry = async (path, current) => {
-    const name = await askText({ title: 'Rename', label: 'New name', value: current, validate: validName, selectStem: true, confirmLabel: 'Rename' });
+    const name = await askText({ title: 'Rename', icon: 'text-cursor-input', label: 'New name', value: current, validate: validName, selectStem: true, confirmLabel: 'Rename' });
     if (!name || name === current) return;
     const res = await apiPost('file-rename', { path, name });
     if (res.ok) { toast('Renamed', 'success'); reload(); }
     else toast(res.error || 'Rename failed', 'error');
   };
   const chmodEntry = async (path, perms) => {
-    const mode = await askText({ title: 'Change permissions', label: 'Octal mode', value: perms || '', mono: true, placeholder: '0644',
+    const mode = await askText({ title: 'Change permissions', icon: 'lock', label: 'Octal mode', value: perms || '', mono: true, placeholder: '0644',
       validate: (v) => /^0?[0-7]{3}$/.test(v) ? '' : 'Use three or four octal digits, e.g. 644 or 0755.', confirmLabel: 'Apply' });
     if (!mode) return;
     const res = await apiPost('file-chmod', { path, mode });
@@ -525,7 +497,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const label = paths.length === 1 ? `“${paths[0].split('/').pop()}”` : `${paths.length} items`;
     const choice = await dialog({
       title: `Delete ${label}?`,
-      message: paths.length === 1 ? `In /${paths[0].split('/').slice(0, -1).join('/')}. Items in the trash can be restored from the Trash tab.` : paths.slice(0, 5).join('\n') + (paths.length > 5 ? `\n…and ${paths.length - 5} more` : '') + '\n\nItems in the trash can be restored from the Trash tab.',
+      message: paths.length === 1 ? `In /${friendlyPath(paths[0].split('/').slice(0, -1).join('/'))}. Items in the trash can be restored from the Trash tab.` : paths.slice(0, 5).map(friendlyPath).join('\n') + (paths.length > 5 ? `\n…and ${paths.length - 5} more` : '') + '\n\nItems in the trash can be restored from the Trash tab.',
       danger: true, icon: 'trash-2', confirmLabel: 'Move to trash', optionConfirmLabel: 'Delete permanently',
       option: { label: 'Skip the trash and delete permanently', help: 'Permanently deleted items cannot be recovered.' },
     });
@@ -576,7 +548,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const name = document.createElement('td');
       name.innerHTML = `<div class="fm-name-cell"><span class="f-ic-wrap" aria-hidden="true"><i data-lucide="${item.is_dir ? 'folder' : 'file'}"></i></span><span class="fname"></span></div>`;
       name.querySelector('.fname').textContent = item.name; name.querySelector('.fname').title = item.name;
-      const where = document.createElement('td'); where.className = 'mono text-tertiary'; where.textContent = '/' + (item.rel.split('/').slice(0, -1).join('/'));
+      const where = document.createElement('td'); where.className = 'mono text-tertiary'; where.textContent = '/' + friendlyPath(item.rel.split('/').slice(0, -1).join('/'));
       const size = document.createElement('td'); size.className = 'num mono text-tertiary'; size.textContent = fmtBytes(item.size);
       const when = document.createElement('td'); when.className = 'text-tertiary'; when.textContent = fmtDate(item.deleted_at) + (item.deleted_by ? ` · ${item.deleted_by}` : '');
       const act = document.createElement('td'); act.className = 'actions-col';
@@ -763,7 +735,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---- Search this folder and its subfolders ------------------------------
   bindClick('fmDeepSearch', async () => {
-    const q = (document.getElementById('fmSearch')?.value || '').trim() || await askText({ title: 'Search subfolders', label: 'Name contains', placeholder: 'invoice' });
+    const q = (document.getElementById('fmSearch')?.value || '').trim() || await askText({ title: 'Search subfolders', icon: 'search', label: 'Name contains', placeholder: 'invoice', confirmLabel: 'Search' });
     if (!q) return;
     let res;
     try { res = await window.Nebula.apiGet('file-search&path=' + encodeURIComponent(CURDIR) + '&q=' + encodeURIComponent(q)); }
@@ -910,7 +882,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const d = row.dataset;
     const isDir = d.isdir === '1';
     document.getElementById('fmPropName').textContent = d.label || d.name;
-    document.getElementById('fmPropPath').textContent = '/' + (d.path || '');
+    document.getElementById('fmPropPath').textContent = '/' + friendlyPath(d.path || '');
     document.getElementById('fmPropSize').textContent = isDir ? '—' : d.size;
     document.getElementById('fmPropType').textContent = d.type;
     document.getElementById('fmPropOwner').textContent = d.owner || '—';
@@ -995,7 +967,7 @@ document.addEventListener('DOMContentLoaded', () => {
   async function compressPaths(paths) {
     if (!paths.length) { toast('Select at least one item', 'warning'); return; }
     const suggested = paths.length === 1 ? (paths[0].split('/').pop() || 'archive') : 'archive';
-    const name = await askText({ title: 'Compress', label: 'Archive name (.zip or .tar.gz)', value: suggested.replace(/\.(tar\.gz|[^.]+)$/i, '') + '.zip',
+    const name = await askText({ title: 'Compress', icon: 'archive', label: 'Archive name (.zip or .tar.gz)', value: suggested.replace(/\.(tar\.gz|[^.]+)$/i, '') + '.zip',
       validate: (v) => validName(v) || (/\.(zip|tar\.gz)$/i.test(v) ? '' : 'End the name with .zip or .tar.gz'), selectStem: true, confirmLabel: 'Create archive' });
     if (!name) return;
     const res = await apiPost('file-compress', { paths, dest: CURDIR, name });

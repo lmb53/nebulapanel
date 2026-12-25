@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 <?php else: ?>
 
-<div class="grid grid-auto" style="gap:14px;margin-bottom:16px">
+<div class="grid grid-auto" style="margin-bottom:16px">
   <?php foreach ($summaries as $summary):
     $version = (string) $summary['version']; $selected = $version === $sel;
     $status = (string) $summary['status']; $support = $summary['support'];
@@ -100,8 +100,8 @@ document.addEventListener('DOMContentLoaded', () => {
   ?>
   <a href="<?= e(url('php', ['version' => $version])) ?>" class="card php-version-card<?= $selected ? ' selected' : '' ?>"<?= $selected ? ' aria-current="true"' : '' ?>>
     <div class="flex items-center gap-3" style="margin-bottom:14px">
-      <div style="width:42px;height:42px;border-radius:12px;background:rgba(99,102,241,.14);display:flex;align-items:center;justify-content:center"><i data-lucide="code-2" style="color:var(--blue-400)"></i></div>
-      <div style="flex:1"><div style="font-size:18px;font-weight:700">PHP <?= e((string) ($summary['full'] ?? $version)) ?></div><div class="muted" style="font-size:12px">FPM + CLI</div></div>
+      <div style="width:42px;height:42px;border-radius:var(--radius-md);background:color-mix(in srgb,var(--accent) 12%,transparent);display:flex;align-items:center;justify-content:center"><i data-lucide="code-2" style="color:var(--blue-400)"></i></div>
+      <div style="flex:1"><div style="font:650 20px/1.25 var(--font-display)">PHP <?= e((string) ($summary['full'] ?? $version)) ?></div><div class="muted" style="font-size:12px">FPM + CLI</div></div>
       <?php if (!empty($summary['default'])): ?><span class="badge badge-blue">Default</span><?php endif; ?>
     </div>
     <div class="flex gap-2" style="flex-wrap:wrap;margin-bottom:13px">
@@ -134,11 +134,12 @@ document.addEventListener('DOMContentLoaded', () => {
   <section data-tab-panel id="php-sites" class="card">
     <div class="card-header"><h3>Website PHP versions</h3><span class="muted">Changes reload Nginx after its configuration passes validation</span></div>
     <?php if (!$sites): ?><?= requirement_missing('globe', 'No websites yet', 'Websites appear here so you can choose which PHP version each one uses.', [['label' => 'Add website', 'href' => url('websites') . '#add', 'icon' => 'plus']], false) ?>
-    <?php else: ?><div class="table-wrap"><table class="data-table"><thead><tr><th>Website</th><th>Document root</th><th>PHP version</th><th>SSL</th></tr></thead><tbody>
+    <?php else: ?><div class="table-wrap"><table class="data-table"><thead><tr><th>Website</th><th class="hide-sm">Document root</th><th>PHP version</th><th>SSL</th></tr></thead><tbody>
       <?php foreach ($sites as $site): ?><tr>
         <td><a href="<?= e((!empty($site['ssl']) ? 'https://' : 'http://') . ($site['domain'] ?? '')) ?>" target="_blank" rel="noopener"><?= e((string) ($site['domain'] ?? '')) ?></a></td>
-        <td class="mono text-tertiary"><?= e((string) ($site['docroot'] ?? '')) ?></td>
+        <td class="mono text-tertiary hide-sm cell-wrap"><?= e((string) ($site['docroot'] ?? '')) ?></td>
         <td><select class="select input-sm mono" aria-label="PHP version for <?= e((string) ($site['domain'] ?? '')) ?>" data-site-php="<?= e((string) ($site['domain'] ?? '')) ?>" data-original="<?= e((string) ($site['php'] ?? '')) ?>" style="width:auto">
+          <?php if (!in_array((string) ($site['php'] ?? ''), $versions, true)): ?><option value="" selected disabled><?= empty($site['php']) ? 'No PHP' : 'PHP ' . e((string) $site['php']) . ' (missing)' ?></option><?php endif; ?>
           <?php foreach ($versions as $version): ?><option value="<?= e($version) ?>" <?= ($site['php'] ?? '') === $version ? 'selected' : '' ?>>PHP <?= e($version) ?></option><?php endforeach; ?>
         </select></td>
         <td><span class="badge <?= !empty($site['ssl']) ? 'badge-emerald' : 'badge-slate' ?>"><?= !empty($site['ssl']) ? 'HTTPS' : 'HTTP' ?></span></td>
@@ -167,7 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   <section data-tab-panel id="php-extensions" class="card hidden">
     <div class="card-header"><div><h3>PHP <?= e($sel) ?> extensions</h3><div class="muted" style="font-size:12px">Install packages or enable and disable modules per version</div></div><span class="badge badge-blue"><?= count(array_filter($extensions, fn($ext) => !empty($ext['enabled']))) ?> enabled</span></div>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Extension</th><th>Purpose</th><th>Installed</th><th>Runtime</th><th></th></tr></thead><tbody>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Extension</th><th>Purpose</th><th>Installed</th><th>Runtime</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
       <?php foreach ($extensions as $extension):
         $operation = empty($extension['installed']) ? 'install' : (!empty($extension['enabled']) ? 'disable' : 'enable');
       ?><tr>
@@ -192,11 +193,11 @@ document.addEventListener('DOMContentLoaded', () => {
   <section data-tab-panel id="php-opcache" class="card hidden">
     <div class="card-header"><div><h3>OPcache</h3><div class="muted">Bytecode cache controls for PHP <?= e($sel) ?></div></div><span class="badge <?= !empty($opcache['enabled']) ? ($opcacheEnabled ? 'badge-emerald' : 'badge-slate') : 'badge-slate' ?>"><span class="bdot"></span><?= empty($opcache['enabled']) ? 'Extension not loaded' : ($opcacheEnabled ? 'Active' : 'Loaded, cache off') ?></span></div>
     <div class="card-pad">
-      <div class="grid grid-4" style="gap:14px;margin-bottom:18px">
-        <div class="stat-card"><div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--ok) 12%,transparent)"><i data-lucide="zap" style="color:var(--emerald-400)"></i></div></div><div class="stat-val text"><?= $opcacheEnabled ? 'On' : 'Off' ?></div><div class="stat-label">Configured state</div></div>
+      <div class="grid grid-4" style="margin-bottom:16px">
+        <div class="stat-card"><div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--ok) 12%,transparent)"><i data-lucide="zap" style="color:var(--emerald-400)"></i></div></div><div class="stat-val"><?= $opcacheEnabled ? 'On' : 'Off' ?></div><div class="stat-label">Configured state</div></div>
         <div class="stat-card"><div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--accent) 12%,transparent)"><i data-lucide="memory-stick" style="color:var(--blue-400)"></i></div></div><div class="stat-val"><?php if ((string) ($settings['opcache.memory_consumption'] ?? '') !== ''): ?><?= e((string) $settings['opcache.memory_consumption']) ?><span class="unit">MB</span><?php else: ?><span class="text-tertiary" title="Not set">—</span><?php endif; ?></div><div class="stat-label">Shared memory</div></div>
         <div class="stat-card"><div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--violet) 12%,transparent)"><i data-lucide="file-code" style="color:var(--purple-400)"></i></div></div><div class="stat-val"><?= e((string) (($settings['opcache.max_accelerated_files'] ?? '') !== '' ? $settings['opcache.max_accelerated_files'] : '—')) ?></div><div class="stat-label">Maximum cached scripts</div></div>
-        <div class="stat-card"><div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--warn) 12%,transparent)"><i data-lucide="clock-check" style="color:var(--orange-400)"></i></div></div><div class="stat-val text"><?= ($settings['opcache.validate_timestamps'] ?? '') === '' ? '—' : ($opcacheValidate ? 'On' : 'Off') ?></div><div class="stat-label">Validate timestamps</div></div>
+        <div class="stat-card"><div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--warn) 12%,transparent)"><i data-lucide="clock-check" style="color:var(--orange-400)"></i></div></div><div class="stat-val"><?= ($settings['opcache.validate_timestamps'] ?? '') === '' ? '—' : ($opcacheValidate ? 'On' : 'Off') ?></div><div class="stat-label">Validate timestamps</div></div>
       </div>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;max-width:900px">
         <div><label class="field-label" for="php-enabled-1">Enabled</label><select id="php-enabled-1" class="select" data-opcache-setting data-php-key="opcache.enable" data-original="<?= $opcacheEnabled ? 'On' : 'Off' ?>"><option value="On" <?= $opcacheEnabled ? 'selected' : '' ?>>On</option><option value="Off" <?= !$opcacheEnabled ? 'selected' : '' ?>>Off</option></select></div>
@@ -226,11 +227,11 @@ document.addEventListener('DOMContentLoaded', () => {
         <?php else: ?><button class="btn btn-secondary" data-extension="xdebug" data-operation="disable">Disable Xdebug</button><?php endif; ?>
       </div>
       <div class="grid grid-3" style="gap:14px;margin-bottom:16px">
-        <div><label class="field-label" for="php-mode-5">Mode</label><select id="php-mode-5" class="input" data-xdebug-setting data-php-key="xdebug.mode" data-original="<?= e($xdebugMode) ?>"><?php foreach (['off','develop','debug','develop,debug','profile','coverage','trace'] as $mode): ?><option value="<?= e($mode) ?>" <?= $xdebugMode === $mode ? 'selected' : '' ?>><?= e($mode) ?></option><?php endforeach; ?></select></div>
+        <div><label class="field-label" for="php-mode-5">Mode</label><select id="php-mode-5" class="select" data-xdebug-setting data-php-key="xdebug.mode" data-original="<?= e($xdebugMode) ?>"><?php foreach (['off','develop','debug','develop,debug','profile','coverage','trace'] as $mode): ?><option value="<?= e($mode) ?>" <?= $xdebugMode === $mode ? 'selected' : '' ?>><?= e($mode) ?></option><?php endforeach; ?></select></div>
         <div><label class="field-label" for="php-client-port-6">Client port</label><input id="php-client-port-6" class="input mono" data-xdebug-setting data-php-key="xdebug.client_port" data-original="<?= e($xdebugPort) ?>" value="<?= e($xdebugPort) ?>"></div>
-        <div><label class="field-label" for="php-start-with-request-7">Start with request</label><select id="php-start-with-request-7" class="input" data-xdebug-setting data-php-key="xdebug.start_with_request" data-original="<?= e($xdebugStart) ?>"><?php foreach (['no','yes','trigger','default'] as $start): ?><option value="<?= e($start) ?>" <?= $xdebugStart === $start ? 'selected' : '' ?>><?= e($start) ?></option><?php endforeach; ?></select></div>
+        <div><label class="field-label" for="php-start-with-request-7">Start with request</label><select id="php-start-with-request-7" class="select" data-xdebug-setting data-php-key="xdebug.start_with_request" data-original="<?= e($xdebugStart) ?>"><?php foreach (['no','yes','trigger','default'] as $start): ?><option value="<?= e($start) ?>" <?= $xdebugStart === $start ? 'selected' : '' ?>><?= e($start) ?></option><?php endforeach; ?></select></div>
       </div>
-      <div style="padding:12px;border-radius:var(--radius-md);background:color-mix(in srgb,var(--warn) 8%,transparent);border:1px solid color-mix(in srgb,var(--warn) 25%,transparent);font-size:13px;color:var(--text-secondary);margin-bottom:14px"><i data-lucide="alert-triangle" style="width:15px;height:15px;color:var(--orange-400);vertical-align:-3px;margin-right:6px"></i>Xdebug materially reduces performance. Keep it disabled on production runtimes unless you are actively debugging.</div>
+      <div class="notice notice-warning" style="margin-bottom:16px"><i data-lucide="triangle-alert"></i><div>Xdebug slows PHP down noticeably. Keep it disabled in production unless you are debugging.</div></div>
       <button class="btn btn-primary" id="phpSaveXdebug" <?= empty($xdebug['installed']) ? 'disabled' : '' ?>><i data-lucide="save"></i>Save Xdebug settings</button>
     </div>
   </section>
@@ -256,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="service-row"><div class="svc-icon"><i data-lucide="rocket" style="color:<?= $opcacheEnabled ? 'var(--emerald-400)' : 'var(--orange-400)' ?>"></i></div><div><strong>OPcache <?= $opcacheEnabled ? 'enabled' : 'disabled' ?></strong><div class="muted" style="font-size:12px"><?= (string) ($settings['opcache.memory_consumption'] ?? '') !== '' ? e((string) $settings['opcache.memory_consumption']) . ' MB shared memory' : ($opcacheEnabled ? 'Default shared memory size' : 'Enable it for faster PHP websites') ?></div></div></div>
       <?php $displayErrors = in_array(strtolower((string) ($settings['display_errors'] ?? '')), ['1','on','true','yes'], true); ?><div class="service-row"><div class="svc-icon"><i data-lucide="bug" style="color:<?= $displayErrors ? 'var(--orange-400)' : 'var(--emerald-400)' ?>"></i></div><div><strong>Display errors <?= $displayErrors ? 'on' : 'off' ?></strong><div class="muted" style="font-size:12px"><?= $displayErrors ? 'Turn this off on production websites' : 'Errors are hidden from visitors' ?></div></div></div>
       <div class="service-row"><div class="svc-icon"><i data-lucide="package"></i></div><div><strong>Composer</strong><div class="muted" style="font-size:12px"><?= e($composer !== '' ? $composer : 'Not installed') ?></div></div></div>
-      <div class="service-row"><div class="svc-icon"><i data-lucide="globe"></i></div><div><strong><?= (int) ($selectedSummary['sites'] ?? 0) ?> assigned websites</strong><div class="muted" style="font-size:12px">Using PHP <?= e($sel) ?> through FPM</div></div></div>
+      <div class="service-row"><div class="svc-icon"><i data-lucide="globe"></i></div><div><strong><?= (int) ($selectedSummary['sites'] ?? 0) ?> assigned website<?= (int) ($selectedSummary['sites'] ?? 0) === 1 ? '' : 's' ?></strong><div class="muted" style="font-size:12px">Using PHP <?= e($sel) ?> through FPM</div></div></div>
     </div>
   </section>
 </div>

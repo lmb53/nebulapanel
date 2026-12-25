@@ -38,8 +38,8 @@ $activeCount = count(array_filter($tokens, fn($t) => !$isExpired($t)));
   <?php foreach ($tokens as $token): ?><tr>
     <td><div style="font-weight:600"><?= e($token['label']) ?></div><div class="text-tertiary" style="font-size:12px"><?= isset($token['owner']) ? 'Owner: ' . e($token['owner']) : 'No owner (created before per-user tokens)' ?></div></td>
     <td><span class="badge badge-blue"><?= e(panel_roles()[$token['role'] ?? 'auditor']['label'] ?? ($token['role'] ?? 'auditor')) ?></span> <span class="mono text-tertiary" style="font-size:12px"><?= e(implode(', ', (array) ($token['scopes'] ?? []))) ?></span><?php if(!empty($token['allowed_ips'])): ?><div class="mono text-tertiary" style="font-size:12px;margin-top:3px"><?= e(implode(', ', $token['allowed_ips'])) ?></div><?php endif; ?></td>
-    <td><?= e(fmt_datetime($token['expires_at'] ?? '')) ?><?php if ($isExpired($token)): ?> <span class="badge badge-red">Expired</span><?php endif; ?></td>
-    <td class="text-tertiary"><?= !empty($token['last_used_at']) ? e(fmt_datetime($token['last_used_at'])) : 'Never' ?></td>
+    <td class="nowrap"><?= e(fmt_datetime($token['expires_at'] ?? '')) ?><?php if ($isExpired($token)): ?> <span class="badge badge-red">Expired</span><?php endif; ?></td>
+    <td class="text-tertiary nowrap"><?= !empty($token['last_used_at']) ? e(fmt_datetime($token['last_used_at'])) : 'Never' ?></td>
     <td class="actions-col"><button class="btn btn-danger btn-sm" type="button" data-api-revoke="<?= e($token['id']) ?>">Revoke</button></td>
   </tr><?php endforeach; ?>
   <?php if (!$tokens): ?><tr class="empty-row" id="apiNoTokens"><td colspan="5">No API tokens yet.</td></tr><?php endif; ?>

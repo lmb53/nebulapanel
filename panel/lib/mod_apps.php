@@ -205,7 +205,7 @@ function manageable_services(): array
     }
     foreach (php_installed_versions() as $v) {
         if (unit_exists("php$v-fpm") || is_file("/run/php/php$v-fpm.sock")) {
-            $out[] = ['unit' => "php$v-fpm", 'label' => "PHP $v FPM", 'icon' => 'code-2'];
+            $out[] = ['unit' => "php$v-fpm", 'label' => service_display_name("php$v-fpm"), 'icon' => 'code-2'];
         }
     }
     // De-dup by unit.

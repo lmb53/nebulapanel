@@ -51,7 +51,7 @@ $siblingFiles = array_values(array_filter(array_slice($siblingListing['files'], 
 <link rel="stylesheet" href="<?= e(asset('vendor/codemirror-material-darker-5.65.16.min.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('vendor/codemirror-dialog-5.65.16.min.css')) ?>">
 <div class="editor-tabs" id="editorTabs"></div>
-<div class="card code-editor-card"><div class="code-editor-toolbar"><span class="badge badge-slate mono" id="fmode">text</span><span class="muted mono" id="fcursor">Ln 1, Col 1</span><span class="topbar-spacer"></span><span class="muted">Ctrl/Cmd+S save · Ctrl/Cmd+F find · F3 next · Tab indent</span></div><div class="code-editor-host"><textarea id="fedit" aria-label="File contents" class="input mono" style="width:100%;height:60vh;white-space:pre"><?= e($content) ?></textarea></div></div>
+<div class="card code-editor-card"><div class="code-editor-toolbar"><span class="badge badge-slate mono" id="fmode">text</span><span class="muted mono" id="fcursor">Ln 1, Col 1</span><span class="topbar-spacer"></span><span class="muted editor-shortcuts">Ctrl/Cmd+S save · Ctrl/Cmd+F find · F3 next · Tab indent</span></div><div class="code-editor-host"><textarea id="fedit" aria-label="File contents" class="input mono" style="width:100%;height:60vh;white-space:pre"><?= e($content) ?></textarea></div></div>
 </section>
 </div>
 

@@ -92,9 +92,9 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
 ?>
 <div class="page-header">
   <div>
-    <div class="text-tertiary" style="font-size:12px;margin-bottom:4px"><a href="<?= e(url('websites')) ?>"><i data-lucide="arrow-left" style="width:12px;height:12px;vertical-align:-1px"></i> Websites</a></div>
+    <div class="breadcrumb"><a href="<?= e(url('websites')) ?>">Websites</a><i data-lucide="chevron-right"></i><span><?= e($domain) ?></span></div>
     <h1 class="page-title"><?= e($domain) ?></h1>
-    <p class="page-subtitle">
+    <p class="page-subtitle flex flex-wrap gap-2" style="margin-top:8px">
       <?php if (!empty($site['php'])): ?><span class="badge badge-slate">PHP <?= e($site['php']) ?></span><?php endif; ?>
       <span class="badge <?= $ssl ? 'badge-emerald' : 'badge-slate' ?>"><span class="bdot"></span><?= $ssl ? 'HTTPS' : 'No SSL' ?></span>
       <?php if ($pointsHere === true): ?><span class="badge badge-emerald">DNS points here</span><?php elseif ($pointsHere === false): ?><span class="badge badge-orange">DNS not pointing here</span><?php endif; ?>
@@ -125,14 +125,14 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
     </div>
     <div class="card">
       <div class="card-header"><h3>Details</h3></div>
-      <div class="card-pad">
+      <div class="card-pad kv">
         <div class="fm-prop-row"><span class="k">Domain</span><span class="v"><a href="<?= e($siteUrl) ?>" target="_blank" rel="noopener"><?= e($siteUrl) ?></a></span></div>
-        <div class="fm-prop-row"><span class="k">Web server</span><span class="v"><?= e(($site['server'] ?? 'nginx') === 'apache2' ? 'Apache' : 'Nginx') ?> · PHP <?= e((string) ($site['php'] ?? '?')) ?></span></div>
+        <div class="fm-prop-row"><span class="k">Web server</span><span class="v"><?= e(($site['server'] ?? 'nginx') === 'apache2' ? 'Apache' : 'Nginx') ?> · <?= !empty($site['php']) ? 'PHP ' . e((string) $site['php']) : 'static files only' ?></span></div>
         <?php if (!empty($site['created'])): ?><div class="fm-prop-row"><span class="k">Created</span><span class="v"><?= e(fmt_datetime($site['created'])) ?></span></div><?php endif; ?>
         <details class="site-tech">
           <summary>Technical details</summary>
           <div class="fm-prop-row"><span class="k">Site ID</span><span class="v mono"><?= e($siteId) ?></span></div>
-          <div class="fm-prop-row"><span class="k">Document root</span><span class="v mono" style="word-break:break-all"><?= e($docroot) ?></span></div>
+          <div class="fm-prop-row"><span class="k">Document root</span><span class="v mono" style="overflow-wrap:anywhere"><?= e($docroot) ?></span></div>
           <div class="fm-prop-row"><span class="k">PHP-FPM identity</span><span class="v mono">nebula-s-<?= e(substr($siteId, 0, 12)) ?></span></div>
         </details>
         <div class="flex gap-2" style="margin-top:14px;flex-wrap:wrap">
@@ -149,14 +149,14 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
     <?php $ss = site_settings($site); ?>
     <div class="card" style="margin-bottom:16px">
       <div class="card-header"><div><h3>Names &amp; redirect</h3><span class="muted">Which host names this site answers to, and which one is canonical</span></div></div>
-      <form class="card-pad form-grid" id="siteNamesForm" style="--cols:repeat(auto-fit,minmax(220px,1fr));align-items:end" novalidate>
+      <form class="card-pad form-grid" id="siteNamesForm" style="--cols:minmax(0,1fr) minmax(0,1fr) auto" novalidate>
         <label class="modal-option"><input type="checkbox" id="snWww"<?= $ss['www'] ? ' checked' : '' ?>><span>Also serve <span class="mono">www.<?= e($domain) ?></span></span></label>
         <div><label class="field-label" for="snRedirect">Canonical name</label><select class="select" id="snRedirect">
           <option value="none"<?= $ss['redirect'] === 'none' ? ' selected' : '' ?>>No redirect</option>
           <option value="to-apex"<?= $ss['redirect'] === 'to-apex' ? ' selected' : '' ?>>Redirect www → <?= e($domain) ?></option>
           <option value="to-www"<?= $ss['redirect'] === 'to-www' ? ' selected' : '' ?>>Redirect <?= e($domain) ?> → www</option>
         </select></div>
-        <div><button class="btn btn-primary" type="submit"><i data-lucide="save"></i>Save names</button></div>
+        <button class="btn btn-primary" type="submit"><i data-lucide="save"></i>Save names</button>
       </form>
       <div class="card-pad field-help" style="padding-top:0">The www name needs its own DNS record (a CNAME to <?= e($domain) ?> works). After turning it on, issue the certificate again so HTTPS covers it.</div>
     </div>
@@ -164,7 +164,7 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
       <div class="card">
         <div class="card-header"><h3>Public DNS</h3><?php if ($pointsHere === true): ?><span class="badge badge-emerald"><span class="bdot"></span>Points to this server</span><?php elseif ($pointsHere === false): ?><span class="badge badge-orange"><span class="bdot"></span>Not pointing here</span><?php endif; ?></div>
         <div class="table-wrap"><table class="data-table"><thead><tr><th>Type</th><th>Value</th></tr></thead><tbody>
-          <?php foreach ($records as $record): ?><tr><td><span class="badge badge-slate mono"><?= e((string) ($record['type'] ?? '')) ?></span></td><td class="mono" style="word-break:break-all"><?= e(domain_record_value($record)) ?></td></tr><?php endforeach; ?>
+          <?php foreach ($records as $record): ?><tr><td><span class="badge badge-slate mono"><?= e((string) ($record['type'] ?? '')) ?></span></td><td class="mono cell-wrap"><?= e(domain_record_value($record)) ?></td></tr><?php endforeach; ?>
           <?php if (!$records): ?><tr class="empty-row"><td colspan="2">No public DNS records found for <?= e($domain) ?>.</td></tr><?php endif; ?>
         </tbody></table></div>
         <?php if ($pointsHere === false && $serverIps): ?><div class="card-pad field-help">Create an <span class="mono">A</span> record for <span class="mono"><?= e($domain) ?></span> pointing to <span class="mono"><?= e(implode(', ', $serverIps)) ?></span> at your DNS provider, or use the panel’s DNS zone.</div><?php endif; ?>
@@ -173,7 +173,7 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
         <div class="card-header"><h3>Panel DNS zone</h3><a class="btn btn-secondary btn-sm" href="<?= e(url('dns', ['domain' => $domain])) ?>"><?= $zone ? 'Edit records' : 'Open DNS' ?><i data-lucide="arrow-right"></i></a></div>
         <?php if ($zone): ?>
         <div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Type</th><th>Value</th></tr></thead><tbody>
-          <?php foreach (array_slice($zoneRecords, 0, 20) as $record): ?><tr><td class="mono"><?= e((string) ($record['name'] ?? '@')) ?></td><td><span class="badge badge-slate mono"><?= e((string) ($record['type'] ?? '')) ?></span></td><td class="mono" style="word-break:break-all"><?= e((string) ($record['value'] ?? '')) ?></td></tr><?php endforeach; ?>
+          <?php foreach (array_slice($zoneRecords, 0, 20) as $record): ?><tr><td class="mono"><?= e((string) ($record['name'] ?? '@')) ?></td><td><span class="badge badge-slate mono"><?= e((string) ($record['type'] ?? '')) ?></span></td><td class="mono cell-wrap"><div class="value-clamp" title="<?= e((string) ($record['value'] ?? '')) ?>"><?= e((string) ($record['value'] ?? '')) ?></div></td></tr><?php endforeach; ?>
           <?php if (!$zoneRecords): ?><tr class="empty-row"><td colspan="3">The zone has no records yet.</td></tr><?php endif; ?>
         </tbody></table></div>
         <?php else: ?>
@@ -187,18 +187,18 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
   <section data-tab-panel id="site-ssl" class="hidden">
     <div class="card">
       <div class="card-header"><h3>SSL certificate</h3><a class="btn btn-secondary btn-sm" href="<?= e(url('ssl')) ?>">All certificates<i data-lucide="arrow-right"></i></a></div>
-      <div class="card-pad">
+      <div class="card-pad kv">
         <?php if (!$helper): ?>
           <?= helper_missing_state('certificates', false) ?>
         <?php elseif ($cert): $days = $cert['days'] ?? null; ?>
           <div class="fm-prop-row"><span class="k">Certificate</span><span class="v mono"><?= e((string) $cert['name']) ?></span></div>
-          <div class="fm-prop-row"><span class="k">Covers</span><span class="v mono" style="word-break:break-all"><?= e((string) ($cert['domains'] ?? $cert['name'])) ?></span></div>
+          <div class="fm-prop-row"><span class="k">Covers</span><span class="v mono" style="overflow-wrap:anywhere"><?= e((string) ($cert['domains'] ?? $cert['name'])) ?></span></div>
           <div class="fm-prop-row"><span class="k">Expires</span><span class="v"><?= e(fmt_datetime((string) ($cert['expiry'] ?? ''), false)) ?> <span class="badge <?= !($cert['valid'] ?? true) || ($days !== null && $days <= 7) ? 'badge-red' : ($days !== null && $days <= 21 ? 'badge-orange' : 'badge-emerald') ?>"><?= ($cert['valid'] ?? true) ? e(($days ?? '?') . ' days left') : 'Expired' ?></span></span></div>
           <?php if ($days !== null && $days <= 21): ?><div class="notice notice-warning" style="margin-top:12px"><i data-lucide="triangle-alert"></i><div>Certbot renews certificates 30 days before they expire, so automatic renewal is probably failing. Renew now to see the error.</div></div><?php endif; ?>
           <div style="margin-top:14px"><button class="btn btn-secondary" type="button" data-site-renew="<?= e((string) $cert['name']) ?>"><i data-lucide="refresh-cw"></i>Renew now</button></div>
         <?php else: ?>
           <p class="field-help" style="margin-top:0">No certificate covers <?= e($domain) ?> yet. Let’s Encrypt must be able to reach the domain over HTTP<?= $pointsHere === false ? ' — <strong>its DNS does not point to this server yet</strong>' : '' ?>.</p>
-          <form class="form-grid" id="siteSslForm" style="--cols:minmax(0,320px) auto;align-items:end" novalidate>
+          <form class="form-grid" id="siteSslForm" style="--cols:minmax(0,320px) auto" novalidate>
             <div><label class="field-label" for="siteSslEmail">Expiry notices email <span class="text-tertiary" style="font-weight:400">(optional)</span></label><input class="input" id="siteSslEmail" type="email" autocomplete="email" placeholder="admin@<?= e($domain) ?>"></div>
             <button class="btn btn-primary" type="submit"><i data-lucide="shield-plus"></i>Issue certificate</button>
           </form>
@@ -215,7 +215,7 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
         <?php if (!$phpVersions): ?>
           <p class="field-help" style="margin:0">No PHP-FPM versions are available. Install one from <a href="<?= e(url('apps')) ?>">Install Apps</a>.</p>
         <?php else: ?>
-          <form class="form-grid" id="sitePhpForm" style="--cols:minmax(0,200px) auto;align-items:end" novalidate>
+          <form class="form-grid" id="sitePhpForm" style="--cols:minmax(0,200px) auto" novalidate>
             <div><label class="field-label" for="sitePhp">Runs on</label>
               <select class="select" id="sitePhp"><?php foreach ($phpVersions as $v): ?><option value="<?= e($v) ?>"<?= ($site['php'] ?? '') === $v ? ' selected' : '' ?>>PHP <?= e($v) ?></option><?php endforeach; ?></select>
             </div>
@@ -228,14 +228,16 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
     <?php $ss = site_settings($site); ?>
     <div class="card" style="margin-top:16px">
       <div class="card-header"><div><h3>Limits for this website</h3><span class="muted">Only this site’s PHP pool and web server block change</span></div></div>
-      <form class="card-pad form-grid" id="siteLimitsForm" style="--cols:repeat(auto-fit,minmax(170px,1fr))" novalidate>
+      <form class="card-pad" id="siteLimitsForm" novalidate>
+        <div class="form-grid" style="--cols:repeat(auto-fill,minmax(180px,1fr))">
         <div><label class="field-label" for="slMemory">Memory limit (MB)</label><input class="input mono" id="slMemory" type="number" min="32" max="16384" value="<?= (int) $ss['memory_limit'] ?>"></div>
         <div><label class="field-label" for="slUpload">Largest upload (MB)</label><input class="input mono" id="slUpload" type="number" min="1" max="10240" value="<?= (int) $ss['upload_mb'] ?>"></div>
         <div><label class="field-label" for="slExec">Max execution time (s)</label><input class="input mono" id="slExec" type="number" min="5" max="3600" value="<?= (int) $ss['max_execution_time'] ?>"></div>
         <div><label class="field-label" for="slVars">Max input variables</label><input class="input mono" id="slVars" type="number" min="100" max="100000" value="<?= (int) $ss['max_input_vars'] ?>"></div>
         <div><label class="field-label" for="slChildren">PHP workers</label><input class="input mono" id="slChildren" type="number" min="1" max="50" value="<?= (int) $ss['max_children'] ?>"><div class="field-help">Requests this site can run at once.</div></div>
         <div><label class="field-label" for="slDisplay">Show PHP errors in pages</label><select class="select" id="slDisplay"><option value="0"<?= $ss['display_errors'] ? '' : ' selected' ?>>No (log only)</option><option value="1"<?= $ss['display_errors'] ? ' selected' : '' ?>>Yes (development)</option></select></div>
-        <div style="align-self:end"><button class="btn btn-primary" type="submit" id="slSave"><i data-lucide="save"></i>Apply limits</button></div>
+        </div>
+        <div style="margin-top:16px"><button class="btn btn-primary" type="submit" id="slSave"><i data-lucide="save"></i>Apply limits</button></div>
       </form>
     </div>
   </section>
@@ -246,7 +248,7 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
       <div class="card-header"><h3>Databases</h3><a class="btn btn-secondary btn-sm" href="<?= e(url('databases', ['website' => $domain])) ?>"><i data-lucide="plus"></i>Create or link</a></div>
       <?php if (!$dbServer['ready']): ?><div class="card-pad"><div class="notice notice-info"><i data-lucide="info"></i><div><?= e((string) $dbServer['message']) ?></div></div></div><?php endif; ?>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>Database</th><th class="num">Size</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
-        <?php foreach ($linkedDbs as $db): ?><tr><td class="mono"><?= e($db) ?></td><td class="num mono text-tertiary"><?= isset($dbSizes[$db]) ? e(human_bytes($dbSizes[$db])) : '—' ?></td><td class="actions-col"><?php if (role_route_allowed('phpmyadmin')): ?><a class="btn btn-secondary btn-sm" href="<?= e(url('phpmyadmin')) ?>">phpMyAdmin</a><?php endif; ?></td></tr><?php endforeach; ?>
+        <?php foreach ($linkedDbs as $db): ?><tr><td class="mono"><?= e($db) ?></td><td class="num mono text-tertiary"><?= isset($dbSizes[$db]) ? e(human_bytes($dbSizes[$db])) : '—' ?></td><td class="actions-col"><?php if (role_route_allowed('phpmyadmin')): ?><a class="btn btn-secondary btn-sm" href="<?= e(url('phpmyadmin')) ?>"><i data-lucide="table-properties"></i>phpMyAdmin</a><?php endif; ?></td></tr><?php endforeach; ?>
         <?php if (!$linkedDbs): ?><tr class="empty-row"><td colspan="3">No databases are linked to this website. Linked databases are included in its backups.</td></tr><?php endif; ?>
       </tbody></table></div>
     </div>
@@ -258,9 +260,12 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
       <div class="card-header"><div><h3>Files</h3><span class="muted">Website content (public/)</span></div><?php if ($filesPath !== null): ?><a class="btn btn-primary btn-sm" href="<?= e(url('files', ['path' => $filesPath])) ?>"><i data-lucide="folder-open"></i>Open in File Manager</a><?php endif; ?></div>
       <?php if ($listing === null): ?>
         <div class="card-pad field-help" style="margin:0">The document root is outside the File Manager root or is not readable by the panel.</div>
-      <?php else: $entries = array_merge($listing['dirs'] ?? [], $listing['files'] ?? []); ?>
+      <?php else: $entries = [];
+        foreach ($listing['dirs'] ?? [] as $d) { $entries[] = ['name' => $d['label'] ?? $d['name'], 'icon' => 'folder', 'color' => 'var(--purple-400)', 'size_h' => '—', 'mtime' => $d['mtime'], 'href' => url('files', ['path' => $d['rel']]), 'edit' => false]; }
+        foreach ($listing['files'] ?? [] as $f) { [$fIcon, $fColor] = fm_icon((string) $f['ext']); $entries[] = ['name' => $f['label'] ?? $f['name'], 'icon' => $fIcon, 'color' => $fColor, 'size_h' => human_bytes($f['size']), 'mtime' => $f['mtime'], 'href' => url('file-edit', ['path' => $f['rel']]), 'edit' => true]; }
+      ?>
         <div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th class="num">Size</th><th>Modified</th></tr></thead><tbody>
-          <?php foreach (array_slice($entries, 0, 40) as $entry): ?><tr><td><i data-lucide="<?= e($entry['icon'] ?? 'file') ?>" style="width:14px;height:14px;vertical-align:-2px;color:<?= e($entry['color'] ?? 'inherit') ?>"></i> <a href="<?= e($entry['href'] ?? '#') ?>"><?= e($entry['name']) ?></a></td><td class="num mono text-tertiary"><?= e($entry['size_h'] ?? '') ?></td><td class="text-tertiary"><?= e(fmt_datetime($entry['mtime'] ?? 0)) ?></td></tr><?php endforeach; ?>
+          <?php foreach (array_slice($entries, 0, 40) as $entry): ?><tr><td class="cell-fill"><div class="fm-name-cell"><span class="f-ic-wrap" aria-hidden="true"><i data-lucide="<?= e($entry['icon']) ?>" style="color:<?= e($entry['color']) ?>"></i></span><a class="fname" href="<?= e($entry['href']) ?>"<?= $entry['edit'] ? ' data-open-editor' : '' ?>><?= e($entry['name']) ?></a></div></td><td class="num mono text-tertiary"><?= e($entry['size_h'] ?? '') ?></td><td class="text-tertiary nowrap"><?= e(fmt_datetime($entry['mtime'] ?? 0)) ?></td></tr><?php endforeach; ?>
           <?php if (!$entries): ?><tr class="empty-row"><td colspan="3">public/ is empty. Upload a .zip in the File Manager and extract it here.</td></tr><?php endif; ?>
         </tbody></table></div>
         <?php if (count($entries) > 40 || !empty($listing['truncated'])): ?><div class="card-pad field-help" style="margin:0">Showing the first 40 items.</div><?php endif; ?>
@@ -270,7 +275,7 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
     <div class="card" style="margin-top:16px">
       <div class="card-header"><div><h3>SFTP access</h3><span class="muted">Upload with FileZilla, WinSCP or an editor; locked to this website, no shell</span></div>
         <span class="badge <?= $sftpOn ? 'badge-emerald' : 'badge-slate' ?>"><span class="bdot"></span><?= $sftpOn ? 'On' : 'Off' ?></span></div>
-      <div class="card-pad">
+      <div class="card-pad kv">
         <div class="fm-prop-row"><span class="k">Host</span><span class="v mono"><?= e((string) $serverHost) ?></span></div>
         <div class="fm-prop-row"><span class="k">Port</span><span class="v mono"><?= (int) $sshPort ?></span></div>
         <div class="fm-prop-row"><span class="k">Username</span><span class="v mono"><?= e($sftpUser) ?></span></div>
@@ -289,7 +294,7 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
   <section data-tab-panel id="site-schedule" class="hidden">
     <div class="card">
       <div class="card-header"><div><h3>Scheduled tasks</h3><span class="muted">Run as the website’s own user (<span class="mono"><?= e($sftpUser) ?></span>), not root</span></div></div>
-      <form class="card-pad form-grid" id="siteCronForm" style="grid-template-columns:minmax(140px,200px) 1fr auto;align-items:end;gap:12px">
+      <form class="card-pad form-grid" id="siteCronForm" style="--cols:minmax(140px,200px) minmax(0,1fr) auto">
         <div><label class="field-label" for="scSchedule">Schedule</label><input class="input mono" id="scSchedule" placeholder="*/5 * * * *" list="scPresets" required autocomplete="off">
           <datalist id="scPresets"><option value="*/5 * * * *">Every 5 minutes</option><option value="@hourly">Hourly</option><option value="@daily">Daily</option><option value="0 3 * * 0">Weekly (Sunday 03:00)</option></datalist></div>
         <div><label class="field-label" for="scCommand">Command</label><input class="input mono" id="scCommand" placeholder="php <?= e($docroot) ?>/artisan schedule:run" required autocomplete="off"></div>
@@ -306,7 +311,7 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
       <div class="card-header"><div><h3>Backups</h3><span class="muted"><?= $scheduled ? 'Backed up automatically ' . e($schedule['frequency'] === 'weekly' ? 'every week' : 'every night') . ', keeping ' . (int) $schedule['keep'] : 'Not in the backup schedule' ?></span></div>
         <div class="flex gap-2"><button class="btn btn-primary btn-sm" type="button" data-site-backup><i data-lucide="archive"></i>Back up now</button><a class="btn btn-secondary btn-sm" href="<?= e(url('backups', ['site' => $siteId])) ?>"><i data-lucide="history"></i>Restore…</a></div></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>Archive</th><th>Contents</th><th class="num">Size</th><th>Created</th></tr></thead><tbody>
-        <?php foreach (array_slice($siteBackups, 0, 10) as $b): ?><tr><td class="mono" style="font-size:13px;word-break:break-all"><?= e($b['file']) ?></td><td><span class="badge badge-slate">Files</span><?php foreach ($b['databases'] as $db): ?> <span class="badge badge-blue mono"><?= e($db) ?></span><?php endforeach; ?></td><td class="num mono text-tertiary"><?= e(human_bytes($b['size'])) ?></td><td class="text-tertiary"><?= e(fmt_datetime($b['mtime'])) ?></td></tr><?php endforeach; ?>
+        <?php foreach (array_slice($siteBackups, 0, 10) as $b): ?><tr><td class="mono cell-wrap" style="font-size:13px"><?= e($b['file']) ?></td><td><span class="badge badge-slate">Files</span><?php foreach ($b['databases'] as $db): ?> <span class="badge badge-blue mono"><?= e($db) ?></span><?php endforeach; ?></td><td class="num mono text-tertiary"><?= e(human_bytes($b['size'])) ?></td><td class="text-tertiary"><?= e(fmt_datetime($b['mtime'])) ?></td></tr><?php endforeach; ?>
         <?php if (!$siteBackups): ?><tr class="empty-row"><td colspan="4">No backups of this website yet.</td></tr><?php endif; ?>
       </tbody></table></div>
     </div>
@@ -317,6 +322,11 @@ $tab = static fn(string $id, string $icon, string $label, bool $active = false, 
 document.addEventListener('DOMContentLoaded', () => {
   const { apiPost, toast, runTask, setBusy } = window.Nebula;
   const siteId = <?= js_json($siteId) ?>, domain = <?= js_json($domain) ?>;
+  // Files open in the shared editor window, as in the File Manager.
+  document.querySelectorAll('[data-open-editor]').forEach((link) => link.addEventListener('click', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault(); window.Nebula.openEditor(link.href);
+  }));
   const reloadTo = (hash) => { location.hash = hash; location.reload(); };
   document.querySelectorAll('[data-site-backup]').forEach((btn) => btn.addEventListener('click', async () => {
     const res = await runTask({ title: 'Backing up ' + domain, endpoint: 'backups', body: { action: 'create', site_id: siteId, label: '', include_databases: true }, successMessage: 'Backup created' });
@@ -360,7 +370,7 @@ document.addEventListener('DOMContentLoaded', () => {
     res.jobs.forEach((job) => {
       const row = document.createElement('tr');
       const actions = td('', 'actions-col');
-      const del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn-ghost btn-sm'; del.setAttribute('aria-label', 'Delete task');
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'icon-btn danger'; del.title = 'Delete task'; del.setAttribute('aria-label', 'Delete task');
       del.innerHTML = '<i data-lucide="trash-2"></i>';
       del.addEventListener('click', async () => {
         if (!await window.Nebula.confirm({ title: 'Delete this scheduled task?', message: job.raw, danger: true, confirmLabel: 'Delete' })) return;

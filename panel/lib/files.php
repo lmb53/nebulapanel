@@ -381,6 +381,38 @@ function fm_group(string $abs): string
     return $names[$gid] ??= (string) ((function_exists('posix_getgrgid') ? (@posix_getgrgid($gid) ?: []) : [])['name'] ?? $gid);
 }
 
+/** Lucide icon and colour for a file extension: [icon, colour]. */
+function fm_icon(string $ext): array
+{
+    switch (strtolower($ext)) {
+        case 'php': case 'phtml':
+        case 'js': case 'mjs': case 'ts': case 'jsx': case 'tsx':
+        case 'json': case 'yml': case 'yaml':
+        case 'html': case 'htm': case 'css': case 'scss': case 'xml':
+            return ['file-code-2', 'var(--blue-400)'];
+        case 'jpg': case 'jpeg': case 'png': case 'gif': case 'webp': case 'svg': case 'bmp': case 'ico':
+            return ['image', 'var(--orange-400)'];
+        case 'mp4': case 'mov': case 'avi': case 'mkv': case 'webm':
+            return ['file-video', 'var(--purple-400)'];
+        case 'mp3': case 'wav': case 'flac': case 'ogg':
+            return ['file-audio', 'var(--purple-400)'];
+        case 'zip': case 'tar': case 'gz': case 'tgz': case 'rar': case '7z': case 'bz2':
+            return ['file-archive', 'var(--emerald-400)'];
+        case 'sql': case 'db': case 'sqlite':
+            return ['database', 'var(--blue-400)'];
+        case 'env':
+            return ['key-round', 'var(--red-400)'];
+        case 'pdf':
+            return ['file-text', 'var(--red-400)'];
+        case 'md': case 'markdown': case 'txt': case 'log':
+            return ['file-text', 'var(--text-tertiary)'];
+        case 'lock': case 'htpasswd':
+            return ['lock', 'var(--text-tertiary)'];
+        default:
+            return ['file', 'var(--text-tertiary)'];
+    }
+}
+
 /** File-manager pins and history live in panel-private data/. */
 function fm_state_file(): string
 {

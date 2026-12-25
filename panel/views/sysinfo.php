@@ -32,10 +32,10 @@ $rows = [
   <div class="card">
     <div class="card-header"><h3>Server</h3></div>
     <div class="table-wrap">
-      <table class="data-table">
+      <table class="data-table" data-nostack>
         <tbody>
           <?php foreach ($rows as $r): ?>
-            <tr><th scope="row" class="text-tertiary" style="width:40%;font-weight:400;text-align:left;padding:12px 14px;border-bottom:1px solid var(--border-subtle)"><?= e($r[0]) ?></th><td style="font-weight:500"><?= e($r[1] !== '' ? $r[1] : '—') ?></td></tr>
+            <tr><th scope="row"><?= e($r[0]) ?></th><td style="font-weight:500"><?= e($r[1] !== '' ? $r[1] : '—') ?></td></tr>
           <?php endforeach; ?>
         </tbody>
       </table>

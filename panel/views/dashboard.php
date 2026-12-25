@@ -23,7 +23,7 @@ $initialDiskPct = $initialDisk ? round($initialDisk['used'] / max(1, $initialDis
     <div class="stat-top">
       <div class="stat-icon" style="background:color-mix(in srgb,var(--accent) 12%,transparent)"><i data-lucide="cpu" style="color:var(--blue-400)"></i></div><span class="stat-name">CPU</span>
     </div>
-    <div class="stat-val" data-stat="cpu"><?= e($initialCpu ?? 'n/a') ?><span class="unit">%</span></div>
+    <div class="stat-val" data-stat="cpu"><?= $initialCpu === null ? '–' : e($initialCpu) . '<span class="unit">%</span>' ?></div>
     <div class="stat-label" data-stat="load">Load <?= e(implode(', ', array_map(fn($n) => number_format((float) $n, 2), $initialLoad))) ?></div>
     <div class="progress" role="progressbar" aria-label="CPU usage" aria-valuemin="0" aria-valuemax="100"><div data-stat-bar="cpu" style="width:<?= e($initialCpu ?? 0) ?>%;background:<?= e(meter_color($initialCpu)) ?>"></div></div>
   </div>
@@ -31,7 +31,7 @@ $initialDiskPct = $initialDisk ? round($initialDisk['used'] / max(1, $initialDis
     <div class="stat-top">
       <div class="stat-icon" style="background:color-mix(in srgb,var(--warn) 12%,transparent)"><i data-lucide="memory-stick" style="color:var(--orange-400)"></i></div><span class="stat-name">Memory</span>
     </div>
-    <div class="stat-val" data-stat="mem"><?= e($initialMemPct ?? 'n/a') ?><span class="unit">%</span></div>
+    <div class="stat-val" data-stat="mem"><?= $initialMemPct === null ? 'n/a' : e($initialMemPct) . '<span class="unit">%</span>' ?></div>
     <div class="stat-label" data-stat="mem-detail"><?= $initialMem ? e(human_bytes($initialMem['used']) . ' / ' . human_bytes($initialMem['total'])) : 'Memory unavailable' ?></div>
     <div class="progress" role="progressbar" aria-label="Memory usage" aria-valuemin="0" aria-valuemax="100"><div data-stat-bar="mem" style="width:<?= e($initialMemPct ?? 0) ?>%;background:<?= e(meter_color($initialMemPct)) ?>"></div></div>
   </div>
@@ -39,7 +39,7 @@ $initialDiskPct = $initialDisk ? round($initialDisk['used'] / max(1, $initialDis
     <div class="stat-top">
       <div class="stat-icon" style="background:color-mix(in srgb,var(--violet) 12%,transparent)"><i data-lucide="hard-drive" style="color:var(--purple-400)"></i></div><span class="stat-name">Disk</span>
     </div>
-    <div class="stat-val" data-stat="disk"><?= e($initialDiskPct ?? 'n/a') ?><span class="unit">%</span></div>
+    <div class="stat-val" data-stat="disk"><?= $initialDiskPct === null ? 'n/a' : e($initialDiskPct) . '<span class="unit">%</span>' ?></div>
     <div class="stat-label" data-stat="disk-detail"><?= $initialDisk ? e(human_bytes($initialDisk['used']) . ' / ' . human_bytes($initialDisk['total'])) : 'Disk unavailable' ?></div>
     <div class="progress" role="progressbar" aria-label="Disk usage" aria-valuemin="0" aria-valuemax="100"><div data-stat-bar="disk" style="width:<?= e($initialDiskPct ?? 0) ?>%;background:<?= e(meter_color($initialDiskPct)) ?>"></div></div>
   </div>
@@ -53,7 +53,17 @@ $initialDiskPct = $initialDisk ? round($initialDisk['used'] / max(1, $initialDis
   </div>
 </div>
 
-<div class="grid grid-main-side" style="margin-bottom:16px">
+<div class="card" style="margin-bottom:16px">
+  <div class="card-header">
+    <h3>System health</h3>
+    <span class="badge badge-slate" id="healthStatus"><span class="bdot"></span>Checking</span>
+  </div>
+  <div class="card-pad health-list" id="healthItems">
+    <div class="text-tertiary" style="font-size:13px">Running operational checks…</div>
+  </div>
+</div>
+
+<div class="grid grid-main-side grid-stretch" style="margin-bottom:16px">
   <div class="card">
     <div class="card-header">
       <div><h3>Resources</h3><span class="muted" id="chartCaption">Live · sampled every 5 seconds</span></div>
@@ -79,17 +89,7 @@ $initialDiskPct = $initialDisk ? round($initialDisk['used'] / max(1, $initialDis
 
 <div class="card" style="margin-bottom:16px">
   <div class="card-header"><div><h3>Top processes</h3><span class="muted"><span id="procCount">–</span> processes running · top 20 by CPU</span></div><button class="btn btn-secondary btn-sm" type="button" id="procRefresh"><i data-lucide="refresh-cw"></i>Refresh</button></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Process</th><th>User</th><th class="num">CPU %</th><th class="num">Memory %</th><th class="num">RSS</th><th class="num">PID</th></tr></thead><tbody id="procBody"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody></table></div>
-</div>
-
-<div class="card" style="margin-bottom:16px">
-  <div class="card-header">
-    <h3>System health</h3>
-    <span class="badge badge-slate" id="healthStatus"><span class="bdot"></span>Checking</span>
-  </div>
-  <div class="card-pad" id="healthItems">
-    <div class="text-tertiary" style="font-size:13px">Running operational checks…</div>
-  </div>
+  <div class="table-wrap"><table class="data-table" data-nostack><thead><tr><th>Process</th><th class="hide-sm">User</th><th class="num">CPU %</th><th class="num">Memory %</th><th class="num" title="Resident memory">RAM</th><th class="num hide-sm">PID</th></tr></thead><tbody id="procBody"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody></table></div>
 </div>
 
 <script nonce="<?= e(csp_nonce()) ?>">
@@ -120,7 +120,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const row = document.createElement(item.route ? 'a' : 'div');
         row.className = 'service-row';
         if (item.route) row.href = <?= js_json(base_url() . '/?r=') ?> + encodeURIComponent(item.route);
-        row.style.marginBottom = '8px';
         const iconWrap = document.createElement('div'); iconWrap.className = 'svc-icon';
         const icon = document.createElement('i'); icon.dataset.lucide = item.icon; icon.style.color = (levelMap[item.level] || [null, null, 'var(--blue-400)'])[2];
         iconWrap.appendChild(icon);
@@ -156,6 +155,7 @@ document.addEventListener('DOMContentLoaded', () => {
         [row.command, row.user, (+row.cpu).toFixed(1), (+row.mem).toFixed(1), fmtBytes(row.rss), row.pid].forEach((value, index) => {
           const td = document.createElement('td'); td.textContent = value;
           if (index > 1) td.className = 'mono num';
+          if (index === 1 || index === 5) td.classList.add('hide-sm'); // matches the headings
           if (index === 0) { td.style.fontWeight = '600'; td.title = row.command; }
           tr.appendChild(td);
         });

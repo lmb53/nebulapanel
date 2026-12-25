@@ -31,9 +31,9 @@ $lookupUntil = microtime(true) + 8;
       $points = $checked ? domain_points_here($records, $serverIps) : null;
     ?>
       <tr>
-        <td style="font-weight:600"><a href="<?= e((!empty($site['ssl']) ? 'https://' : 'http://') . $domain) ?>" target="_blank" rel="noopener" class="ext-link"><?= e($domain) ?><i data-lucide="external-link" aria-label="(opens in a new tab)"></i></a></td>
+        <td class="cell-strong"><a href="<?= e((!empty($site['ssl']) ? 'https://' : 'http://') . $domain) ?>" target="_blank" rel="noopener" class="ext-link"><?= e($domain) ?><i data-lucide="external-link" aria-label="(opens in a new tab)"></i></a></td>
         <td class="mono text-tertiary" style="font-size:12px"><?= e($addresses ? implode(', ', $addresses) : ($checked ? 'No A/AAAA record' : 'Not checked yet — reload')) ?></td>
-        <td><?php if ($points === true): ?><span class="badge badge-emerald"><span class="bdot"></span>Points here</span><?php elseif ($points === false): ?><span class="badge badge-orange"><span class="bdot"></span>Points elsewhere</span><?php else: ?><span class="badge badge-slate">Unknown</span><?php endif; ?></td>
+        <td><?php if ($points === true): ?><span class="badge badge-emerald"><span class="bdot"></span>Points here</span><?php elseif ($points === false && !$addresses): ?><span class="badge badge-slate"><span class="bdot"></span>Not set up</span><?php elseif ($points === false): ?><span class="badge badge-orange"><span class="bdot"></span>Points elsewhere</span><?php else: ?><span class="badge badge-slate">Unknown</span><?php endif; ?></td>
         <td><span class="badge <?= !empty($site['ssl']) ? 'badge-emerald' : 'badge-slate' ?>"><?= !empty($site['ssl']) ? 'HTTPS' : 'HTTP' ?></span></td>
         <td class="actions-col"><a class="btn btn-secondary btn-sm" href="<?= e(url('dns', ['domain' => $domain])) ?>"><i data-lucide="network"></i>Records</a></td>
       </tr>

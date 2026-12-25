@@ -26,6 +26,19 @@ function fw_status(): array
 }
 
 /**
+ * Split one line of "ufw status numbered" for display:
+ * "443/tcp   ALLOW IN   Anywhere   # Nebula web" → port, action, label, peer, comment.
+ */
+function fw_rule_parts(string $raw): array
+{
+    if (!preg_match('/^(.+?)\s+(ALLOW|DENY|REJECT|LIMIT)(?:\s+(IN|OUT|FWD))?\s+(.+?)(?:\s+#\s*(.*))?$/', trim($raw), $m)) {
+        return ['port' => trim($raw), 'action' => '', 'label' => 'Rule', 'peer' => '—', 'comment' => ''];
+    }
+    $direction = ['OUT' => ' out', 'FWD' => ' forward'][$m[3]] ?? '';
+    return ['port' => $m[1], 'action' => strtolower($m[2]), 'label' => ucfirst(strtolower($m[2])) . $direction, 'peer' => $m[4], 'comment' => trim($m[5] ?? '')];
+}
+
+/**
  * Add a UFW rule. $action is allow|deny|reject, $proto tcp|udp|any. $port is a number, a range "8000:8100" or a UFW service
  * name; $from optionally limits the rule to one address or network (CIDR).
  * Rules that would block SSH or the panel itself for everyone are refused.

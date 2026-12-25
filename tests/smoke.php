@@ -709,6 +709,23 @@ foreach ([alerts_file(), alerts_state_file()] as $f) { @unlink($f); }
 foreach (glob(DATA_DIR . '/*.lock') ?: [] as $f) { @unlink($f); }
 foreach (glob(DATA_DIR . '/.nebula-*') ?: [] as $f) { @unlink($f); }
 
+// ---- Firewall rules and file icons shown in the views ----------------------
+require_once APP_ROOT . '/lib/mod_firewall.php';
+foreach ([
+    '22/tcp                     LIMIT IN    Anywhere' => ['22/tcp', 'limit', 'Limit', 'Anywhere', ''],
+    '443/tcp                    ALLOW IN    Anywhere                   # Nebula web' => ['443/tcp', 'allow', 'Allow', 'Anywhere', 'Nebula web'],
+    '80/tcp (v6)                ALLOW IN    Anywhere (v6)' => ['80/tcp (v6)', 'allow', 'Allow', 'Anywhere (v6)', ''],
+    '25/tcp                     DENY OUT    10.0.0.0/8' => ['25/tcp', 'deny', 'Deny out', '10.0.0.0/8', ''],
+    'something unexpected' => ['something unexpected', '', 'Rule', '—', ''],
+] as $raw => $expected) {
+    $check(array_values(fw_rule_parts($raw)) === $expected, 'the UFW rule was not split into its parts: ' . $raw);
+}
+$iconSubset = (string) file_get_contents(APP_ROOT . '/assets/vendor/lucide-subset.js');
+foreach (['php', 'PNG', 'mp4', 'mp3', 'zip', 'sql', 'env', 'pdf', 'md', 'lock', 'unknown'] as $ext) {
+    [$icon, $colour] = fm_icon($ext);
+    $check(str_contains($iconSubset, '"' . $icon . '"') && str_starts_with($colour, 'var(--'), "the .$ext file icon ($icon) is not in the bundled icon set");
+}
+
 // ---- Background scheduler runs standalone from the CLI ---------------------
 $schedDir = sys_get_temp_dir() . '/nebula-sched-' . bin2hex(random_bytes(4));
 register_shutdown_function(static function () use ($schedDir, $fmTestDir): void {

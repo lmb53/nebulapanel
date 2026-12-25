@@ -19,7 +19,7 @@
           <?= brand_mark_svg() ?>
         </div>
         <div>
-          <div class="auth-brand"><?= e($config['panel_name']) ?></div>
+          <h1 class="auth-brand"><?= e($config['panel_name']) ?></h1>
           <div style="font-size:12px;color:var(--text-tertiary)">Sign in to continue</div>
         </div>
       </div>

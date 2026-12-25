@@ -18,7 +18,7 @@
         <div class="logo-mark lg" aria-hidden="true">
           <?= brand_mark_svg() ?>
         </div>
-        <div class="auth-brand">Welcome to <?= e($config['panel_name']) ?></div>
+        <h1 class="auth-brand">Welcome to <?= e($config['panel_name']) ?></h1>
       </div>
       <p style="font-size:13px;color:var(--text-tertiary);margin:0 0 18px">Create the administrator account using the single-use token printed by the installer.</p>
       <?php if ($error): ?>

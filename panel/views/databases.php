@@ -62,13 +62,13 @@ $selectedWebsite = (string) ($_GET['website'] ?? '');
   <div class="card" style="margin-bottom:16px">
     <div class="card-header"><div><h3>Databases</h3><span class="muted" id="dbEngine">Loading database service…</span></div><input class="input input-sm table-filter" type="search" placeholder="Filter databases…" aria-label="Filter databases" data-table-filter="#dbTable"></div>
     <div class="table-wrap"><table class="data-table" id="dbTable">
-      <thead><tr><th>Database name</th><th>Engine</th><th>Owner website</th><th class="num">Size</th><th class="num">Tables</th><th>Collation</th><th>Users</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
-      <tbody id="dbBody"><tr class="empty-row"><td colspan="8">Loading…</td></tr></tbody>
+      <thead><tr><th>Database</th><th>Website</th><th class="num">Size</th><th class="num hide-lg">Tables</th><th class="hide-lg">Users</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody id="dbBody"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
     </table></div>
   </div>
 
   <div class="card">
-    <div class="card-header"><h3>Database users</h3><div class="card-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input class="input input-sm mono" id="duUser" placeholder="user" aria-label="New user name" style="max-width:140px"><input class="input input-sm mono" id="duHost" value="localhost" aria-label="Host" style="max-width:115px"><input class="input input-sm mono" id="duPass" type="password" placeholder="password" aria-label="Password" autocomplete="new-password" style="max-width:160px"><select class="select" id="duGrant" style="max-width:190px"><option value="">No initial grant</option></select><button class="btn btn-primary btn-sm" id="duCreate"><i data-lucide="user-plus"></i>Create user</button></div></div>
+    <div class="card-header"><h3>Database users</h3><div class="header-tools"><input class="input input-sm mono" id="duUser" placeholder="user" aria-label="New user name" style="max-width:140px"><input class="input input-sm mono" id="duHost" value="localhost" aria-label="Host" style="max-width:115px"><input class="input input-sm mono" id="duPass" type="password" placeholder="password" aria-label="Password" autocomplete="new-password" style="max-width:160px"><select class="select input-sm" id="duGrant" aria-label="Initial access" style="max-width:190px"><option value="">No initial grant</option></select><button class="btn btn-primary btn-sm" id="duCreate"><i data-lucide="user-plus"></i>Create user</button></div></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>User</th><th>Host</th><th>Access</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="dbUserBody"><tr class="empty-row"><td colspan="4">Loading…</td></tr></tbody></table></div>
     <input type="file" id="dbImportFile" accept=".sql,.gz" style="display:none" tabindex="-1" aria-label="Database dump to import">
   </div>
@@ -93,6 +93,7 @@ $selectedWebsite = (string) ($_GET['website'] ?? '');
       else { popup.close(); toast(res.error || 'Could not create a phpMyAdmin session', 'error'); }
     }
 
+    const engineName = (version) => (String(version).toLowerCase().includes('mariadb') ? 'MariaDB' : 'MySQL');
     async function loadAll() {
       let data;
       try { data = await apiGet('databases'); } catch (e) { toast('Failed to load databases', 'error'); return; }
@@ -101,25 +102,22 @@ $selectedWebsite = (string) ($_GET['website'] ?? '');
       document.getElementById('dbStatCount').textContent = userDbs.length;
       document.getElementById('dbStatSize').textContent = fmtBytes(userDbs.reduce((n, db) => n + Number(db.size || 0), 0));
       document.getElementById('dbStatUsers').textContent = users.length;
-      document.getElementById('dbEngine').textContent = data.version ? `MariaDB / MySQL ${data.version}` : 'MariaDB / MySQL';
+      document.getElementById('dbEngine').textContent = data.version ? `${engineName(data.version)} ${data.version}` : 'MariaDB / MySQL';
 
       const grant = document.getElementById('duGrant');
       grant.innerHTML = '<option value="">No initial grant</option>';
       userDbs.forEach((db) => { const o = make('option', '', db.name); o.value = db.name; grant.appendChild(o); });
 
       const body = document.getElementById('dbBody'); body.innerHTML = '';
-      if (!dbs.length) { const tr=make('tr'); const td=make('td','text-tertiary','No databases yet. Create one and assign it to a website.'); td.colSpan=8; td.style.cssText='text-align:center;padding:28px'; tr.appendChild(td); body.appendChild(tr); }
-      const engine = data.version ? (String(data.version).toLowerCase().includes('mariadb') ? 'MariaDB' : 'MySQL') : 'MySQL';
+      if (!dbs.length) { const tr=make('tr'); const td=make('td','text-tertiary','No databases yet. Create one and assign it to a website.'); td.colSpan=6; td.style.cssText='text-align:center;padding:28px'; tr.appendChild(td); body.appendChild(tr); }
       dbs.forEach((db) => {
         const tr = make('tr');
         if (!db.system) tr.dataset.bulkId = db.name;
-        const name = make('td'); const strong = make('div','mono',db.name); strong.style.fontWeight='700'; name.appendChild(strong); if (db.system) name.appendChild(make('span','badge badge-slate','system')); tr.appendChild(name);
-        tr.appendChild(make('td','text-tertiary', engine));
-        const siteTd=make('td'); const select=make('select','select'); select.setAttribute('aria-label','Website that owns ' + db.name); select.style.cssText='min-width:150px;padding:6px 28px 6px 9px'; const none=make('option','','Not linked'); none.value=''; none.selected=!db.website; select.appendChild(none); websites.forEach((site)=>{ const o=make('option','',site); o.value=site; o.selected=site===db.website; select.appendChild(o); }); select.addEventListener('change',async()=>{ const res=await apiPost('databases',{action:'link_website',database:db.name,website:select.value}); toast(res.ok?'Website link updated':(res.error||'Could not update link'),res.ok?'success':'error'); }); siteTd.appendChild(select); tr.appendChild(siteTd);
+        const name = make('td','cell-wrap'); const strong = make('div','mono',db.name); strong.style.fontWeight='600'; name.appendChild(strong); if (db.collation) name.appendChild(make('div','text-tertiary db-collation',db.collation)); if (db.system) name.appendChild(make('span','badge badge-slate','system')); tr.appendChild(name);
+        const siteTd=make('td'); const select=make('select','select input-sm'); select.setAttribute('aria-label','Website that owns ' + db.name); select.style.width='210px'; const none=make('option','','Not linked'); none.value=''; none.selected=!db.website; select.appendChild(none); websites.forEach((site)=>{ const o=make('option','',site); o.value=site; o.selected=site===db.website; select.appendChild(o); }); select.addEventListener('change',async()=>{ const res=await apiPost('databases',{action:'link_website',database:db.name,website:select.value}); toast(res.ok?'Website link updated':(res.error||'Could not update link'),res.ok?'success':'error'); }); siteTd.appendChild(select); tr.appendChild(siteTd);
         const size = make('td','num mono text-tertiary',fmtBytes(db.size)); size.dataset.sortValue = db.size || 0; tr.appendChild(size);
-        tr.appendChild(make('td','num mono text-tertiary',String(db.tables || 0)));
-        tr.appendChild(make('td','mono text-tertiary',db.collation || '–'));
-        const usersTd=make('td'); (db.users || []).slice(0,2).forEach((u)=>usersTd.appendChild(make('span','badge badge-slate',String(u).replace("'@'", '@')))); if ((db.users||[]).length>2) usersTd.appendChild(make('span','badge badge-slate',`+${db.users.length-2}`)); if (!(db.users||[]).length) usersTd.textContent='–'; tr.appendChild(usersTd);
+        tr.appendChild(make('td','num mono text-tertiary hide-lg',String(db.tables || 0)));
+        const usersTd=make('td','hide-lg'); const usersWrap=make('div','port-list'); (db.users || []).slice(0,2).forEach((u)=>usersWrap.appendChild(make('span','badge badge-slate',String(u).replace("'@'", '@')))); if ((db.users||[]).length>2) usersWrap.appendChild(make('span','badge badge-slate',`+${db.users.length-2}`)); if ((db.users||[]).length) usersTd.appendChild(usersWrap); else usersTd.textContent='–'; tr.appendChild(usersTd);
         const actions=make('td','actions-col'); const wrap=make('div','flex gap-1'); wrap.style.justifyContent='flex-end';
         const iconBtn = (icon, title, fn, danger) => { const b=make('button','icon-btn' + (danger ? ' danger' : '')); b.type='button'; b.title=title; b.setAttribute('aria-label', title + ' ' + db.name); b.innerHTML=`<i data-lucide="${icon}"></i>`; b.addEventListener('click',()=>fn(b)); wrap.appendChild(b); return b; };
         if (!db.system) {
@@ -140,7 +138,7 @@ $selectedWebsite = (string) ($_GET['website'] ?? '');
       users.forEach((u)=>{
         const tr=make('tr'); tr.appendChild(make('td','mono',u.user||'(anonymous)')); tr.appendChild(make('td','mono text-tertiary',u.host));
         const reach = access[`${u.user}'@'${u.host}`] || [];
-        const acc = make('td');
+        const acc = make('td'); const accWrap = make('div','port-list');
         reach.forEach((d) => {
           const badge = make('span','badge badge-slate access-badge',d);
           const x = make('button','access-revoke','×'); x.type='button'; x.title=`Revoke access to ${d}`; x.setAttribute('aria-label', `Revoke ${u.user}@${u.host} access to ${d}`);
@@ -149,9 +147,9 @@ $selectedWebsite = (string) ($_GET['website'] ?? '');
             const res = await apiPost('databases', { action: 'grant', user: u.user, host: u.host, database: d, level: 'none' });
             if (res.ok) { toast('Access revoked', 'success'); loadAll(); } else toast(res.error || 'Failed', 'error');
           });
-          badge.appendChild(x); acc.appendChild(badge);
+          badge.appendChild(x); accWrap.appendChild(badge);
         });
-        if (!reach.length) acc.textContent = '–';
+        if (reach.length) acc.appendChild(accWrap); else acc.textContent = '–';
         tr.appendChild(acc);
         const td=make('td','actions-col'); const w=make('div','flex gap-1'); w.style.justifyContent='flex-end';
         const btn=(icon,title,fn,danger)=>{const b=make('button','icon-btn'+(danger?' danger':''));b.type='button';b.title=title;b.setAttribute('aria-label',`${title} ${u.user}@${u.host}`);b.innerHTML=`<i data-lucide="${icon}"></i>`;b.addEventListener('click',fn);w.appendChild(b);};
@@ -186,7 +184,7 @@ $selectedWebsite = (string) ($_GET['website'] ?? '');
     async function setAccess(u, names) {
       if (!names.length) { toast('Create a database first', 'info'); return; }
       const overlay = await window.Nebula.dialog({ title: `Access for ${u.user}@${u.host}`, icon: 'shield-check', confirmLabel: 'Apply',
-        input: { label: 'Database (' + names.join(', ') + ')', value: names[0], validate: (v) => names.includes(v) ? '' : 'Pick one of: ' + names.join(', ') },
+        input: { label: 'Database', choices: names, value: names[0] },
         option: { label: 'Read-only (SELECT) instead of full access', help: 'Untick for full access. Remove access with the × on the user’s database badge.' } });
       if (!overlay.ok) return;
       const res = await apiPost('databases', { action: 'grant', user: u.user, host: u.host, database: overlay.value, level: overlay.option ? 'read' : 'all' });

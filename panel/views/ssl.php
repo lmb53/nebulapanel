@@ -11,14 +11,14 @@ $validCount = count(array_filter($certs, fn($c) => $c['valid'] && ($c['days'] ==
 ?>
 <div class="page-header">
   <div><h1 class="page-title">SSL Certificates</h1><p class="page-subtitle"><?= count($certs) ?> certificate<?= count($certs) === 1 ? '' : 's' ?> · Let's Encrypt and uploaded certificates</p></div>
-  <?php if ($certbotAvailable): ?><div class="page-actions"><button class="btn btn-secondary" data-ssl-renew-all><i data-lucide="refresh-cw"></i>Renew all</button></div><?php endif; ?>
+  <?php if ($certbotAvailable): ?><div class="page-actions"><button class="btn btn-secondary" type="button" data-ssl-renew-all<?= array_filter($certs, static fn($c) => empty($c['custom'])) ? '' : ' disabled title="No Let’s Encrypt certificates to renew"' ?>><i data-lucide="refresh-cw"></i>Renew all</button></div><?php endif; ?>
 </div>
 
 <?php if (!$available): ?>
   <?= helper_missing_state('SSL certificate management') ?>
 <?php else: ?>
   <?php if ($loadError): ?><div class="notice notice-danger" style="margin-bottom:16px"><i data-lucide="circle-x"></i><div><strong>Could not read certificates</strong><div class="mono"><?= e($loadError) ?></div></div></div><?php endif; ?>
-  <div class="card" style="margin-bottom:20px">
+  <div class="card" style="margin-bottom:16px">
     <div class="card-header"><h3>Certificates</h3><span class="muted"><?= count($certs) ?> total · <?= (int) $validCount ?> healthy</span></div>
     <div class="table-wrap"><table class="data-table">
       <thead><tr><th>Domain(s)</th><th>Issuer</th><th>Expires</th><th>Renewal</th><th>Status</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
@@ -28,11 +28,11 @@ $validCount = count(array_filter($certs, fn($c) => $c['valid'] && ($c['days'] ==
         <?php $name=(string)$cert['name'];$days=$cert['days'];$valid=(bool)$cert['valid'];$custom=!empty($cert['custom']);if(!$valid){$badgeClass='badge-red';$badgeText='Expired';}elseif($days!==null&&$days<=14){$badgeClass='badge-orange';$badgeText='Expiring';}else{$badgeClass='badge-emerald';$badgeText='Valid';} ?>
         <tr>
           <td><div style="font-weight:600"><?= e($name) ?></div><?php if (!empty($cert['domains']) && $cert['domains'] !== $name): ?><div class="mono text-tertiary" style="font-size:12px;margin-top:3px"><?= e($cert['domains']) ?></div><?php endif; ?></td>
-          <td><?= e((string) ($cert['issuer'] ?? "Let's Encrypt")) ?></td>
-          <td><div><?= e($cert['expiry'] ? fmt_datetime($cert['expiry'], false) : 'Unknown') ?></div><?php if ($days !== null): ?><div class="text-tertiary" style="font-size:12px;margin-top:3px"><?= (int)$days ?> day<?= $days===1?'':'s' ?></div><?php endif; ?></td>
+          <td class="nowrap"><?= e((string) ($cert['issuer'] ?? "Let's Encrypt")) ?></td>
+          <td class="nowrap"><div><?= e($cert['expiry'] ? fmt_datetime($cert['expiry'], false) : 'Unknown') ?></div><?php if ($days !== null): ?><div class="text-tertiary" style="font-size:12px;margin-top:3px"><?= (int)$days ?> day<?= $days===1?'':'s' ?></div><?php endif; ?></td>
           <td><?= $custom ? '<span class="badge badge-slate">Manual</span>' : '<span class="badge badge-emerald"><span class="bdot"></span>Automatic</span>' ?></td>
           <td><span class="badge <?= $badgeClass ?>"><span class="bdot"></span><?= e($badgeText) ?></span></td>
-          <td><div class="flex gap-1" style="justify-content:flex-end"><?php if (!$custom): ?><button class="btn btn-ghost btn-sm btn-icon" type="button" data-ssl-renew="<?= e($name) ?>" title="Renew now"><i data-lucide="refresh-cw"></i></button><?php endif; ?><button class="btn btn-ghost btn-sm btn-icon text-red" type="button" data-ssl-del="<?= e($name) ?>" title="Delete"><i data-lucide="trash-2"></i></button></div></td>
+          <td class="actions-col"><div class="flex gap-1" style="justify-content:flex-end"><?php if (!$custom): ?><button class="icon-btn" type="button" data-ssl-renew="<?= e($name) ?>" title="Renew now" aria-label="Renew <?= e($name) ?>"><i data-lucide="refresh-cw"></i></button><?php endif; ?><button class="icon-btn danger" type="button" data-ssl-del="<?= e($name) ?>" title="Delete" aria-label="Delete <?= e($name) ?>"><i data-lucide="trash-2"></i></button></div></td>
         </tr>
       <?php endforeach; ?>
       </tbody>
@@ -41,7 +41,7 @@ $validCount = count(array_filter($certs, fn($c) => $c['valid'] && ($c['days'] ==
 
   <?php if ($certbotAvailable): ?>
   <div class="card" style="margin-bottom:16px"><div class="card-header"><h3>Issue Let's Encrypt certificate</h3></div><div class="card-pad">
-    <div class="form-grid" style="--cols:minmax(0,1fr) minmax(0,1fr) auto"><div><label class="field-label" for="sslDomain">Domain</label><input class="input mono" id="sslDomain" placeholder="shop.example.com" autocomplete="off"></div><div><label class="field-label" for="sslEmail">Email</label><input class="input mono" id="sslEmail" placeholder="optional" autocomplete="off"></div><button class="btn btn-primary" id="sslIssue"><i data-lucide="shield-check"></i>Issue Certificate</button></div>
+    <div class="form-grid" style="--cols:minmax(0,1fr) minmax(0,1fr) auto"><div><label class="field-label" for="sslDomain">Domain</label><input class="input mono" id="sslDomain" placeholder="shop.example.com" autocomplete="off"></div><div><label class="field-label" for="sslEmail">Certificate email <span class="text-tertiary" style="font-weight:400">(optional)</span></label><input class="input" id="sslEmail" type="email" placeholder="admin@example.com" autocomplete="off"></div><button class="btn btn-primary" id="sslIssue"><i data-lucide="shield-check"></i>Issue certificate</button></div>
     <div class="field-help" style="margin-top:12px">The website must already exist and its DNS must point to this server.</div>
   </div></div>
   <?php endif; ?>

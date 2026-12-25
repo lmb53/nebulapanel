@@ -43,7 +43,7 @@ $healthCritical = (int) ($config['health_critical_percent'] ?? 90);
           <input class="input mono" id="setHealthCritical" type="number" required min="60" max="100" value="<?= e($healthCritical) ?>">
         </div>
       </div>
-      <div class="field-help" style="margin-top:-8px">Used by the dashboard health checks and the CPU, memory and disk meters in the top bar.</div>
+      <div class="field-help" style="margin-top:-8px">Used by the dashboard health checks and the CPU, memory and disk meters in the sidebar.</div>
       <div><button class="btn btn-primary" type="submit" id="setSaveGeneral"><i data-lucide="save"></i>Save changes</button></div>
     </form>
   </div>
@@ -95,7 +95,7 @@ $healthCritical = (int) ($config['health_critical_percent'] ?? 90);
       </div>
       <div class="field-help">Clear the server name to go back to the local mail system. The certificate is verified; passwords are only sent over TLS.</div>
     </details>
-    <div class="form-grid" style="--cols:minmax(0,200px) minmax(0,200px) 1fr;align-items:end">
+    <div class="form-grid" style="--cols:minmax(0,220px) minmax(0,220px) minmax(0,1fr)">
       <div>
         <label class="field-label" for="alDelay">Wait before alerting (minutes)</label>
         <input class="input mono" id="alDelay" type="number" min="0" max="120" value="<?= (int) $alerts['delay_minutes'] ?>" aria-describedby="alDelayHelp">
@@ -106,7 +106,7 @@ $healthCritical = (int) ($config['health_critical_percent'] ?? 90);
         <input class="input mono" id="alRemind" type="number" min="0" max="168" value="<?= (int) $alerts['remind_hours'] ?>" aria-describedby="alRemindHelp">
         <div class="field-help" id="alRemindHelp">While a problem persists. 0 = only once.</div>
       </div>
-      <label class="check-line"><input type="checkbox" id="alResolved"<?= $alerts['notify_resolved'] ? ' checked' : '' ?>><span>Also notify when a problem is resolved</span></label>
+      <label class="check-line form-action"><input type="checkbox" id="alResolved"<?= $alerts['notify_resolved'] ? ' checked' : '' ?>><span>Also notify when a problem is resolved</span></label>
     </div>
     <?php if ($lastDelivery): $failedDeliveries = array_filter((array) $lastDelivery['results'], fn($r) => empty($r['ok'])); ?>
       <div class="notice <?= $failedDeliveries ? 'notice-danger' : 'notice-info' ?>"><i data-lucide="<?= $failedDeliveries ? 'circle-x' : 'send' ?>"></i><div>Last alert sent <?= e(fmt_datetime((int) $lastDelivery['at'])) ?><?php foreach ($failedDeliveries as $r): ?><div><?= e($r['channel'] . ': ' . $r['error']) ?></div><?php endforeach; ?></div></div>

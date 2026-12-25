@@ -32,7 +32,7 @@ foreach ($services as $s) {
     </div>
     <div class="page-actions" data-svc="<?= e($name) ?>">
       <span class="badge <?= e($badge[0]) ?>" data-svc-badge style="align-self:center"><span class="bdot"></span><?= e($badge[1]) ?></span>
-      <span class="badge <?= $enabled === true ? 'badge-blue' : 'badge-slate' ?>" data-svc-enabled><?= $enabled === true ? 'Boot enabled' : ($enabled === false ? 'Boot disabled' : 'Boot N/A') ?></span>
+      <span class="badge <?= $enabled === true ? 'badge-blue' : 'badge-slate' ?>" data-svc-enabled><?= $enabled === true ? 'Starts at boot' : ($enabled === false ? 'Not started at boot' : 'Boot N/A') ?></span>
       <?php if (role_can('services.control')): ?>
         <?php $running = $status === 'active'; ?>
         <button class="btn btn-secondary" type="button" data-action="start"<?= $running ? ' disabled' : '' ?>><i data-lucide="play"></i>Start</button>
@@ -63,7 +63,7 @@ foreach ($services as $s) {
           toast(name + ': ' + btn.dataset.action + ' complete', 'success'); if (btn.dataset.enableToggle !== undefined) btn.disabled = false;
           window.Nebula.updateSvcBadge(wrap, res.status);
           const boot = wrap.querySelector('[data-svc-enabled]');
-          if (boot) { boot.className = 'badge ' + (res.enabled === true ? 'badge-blue' : 'badge-slate'); boot.textContent = res.enabled === true ? 'Boot enabled' : (res.enabled === false ? 'Boot disabled' : 'Boot N/A'); }
+          if (boot) { boot.className = 'badge ' + (res.enabled === true ? 'badge-blue' : 'badge-slate'); boot.textContent = res.enabled === true ? 'Starts at boot' : (res.enabled === false ? 'Not started at boot' : 'Boot N/A'); }
           const toggle = wrap.querySelector('[data-enable-toggle]');
           if (toggle && res.enabled !== null) { toggle.dataset.action = res.enabled ? 'disable' : 'enable'; toggle.lastChild.textContent = res.enabled ? 'Disable at boot' : 'Enable at boot'; }
         } else toast(res.error || 'Action failed', 'error');

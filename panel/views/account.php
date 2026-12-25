@@ -78,13 +78,13 @@ $mfa = mfa_status((int) ($_SESSION['uid'] ?? 0));
   </div>
 
   <div class="card" id="passkeys">
-    <div class="card-header"><div><h3>Passkeys</h3><span class="muted">Sign in with Touch ID, Windows Hello, your phone or a security key instead of typing a code</span></div>
+    <div class="card-header"><div><h3>Passkeys</h3><span class="muted">Touch ID, Windows Hello, a phone or a security key</span></div>
       <button class="btn btn-secondary btn-sm" type="button" id="pkAdd"<?= $mfa['enabled'] ? '' : ' disabled title="Turn on two-factor sign-in first"' ?>><i data-lucide="plus"></i>Add passkey</button></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Added</th><th>Last used</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="pkRows"></tbody></table></div>
     <div class="card-pad field-help" style="margin:0" id="pkHelp"><?= $mfa['enabled'] ? 'Passkeys work next to your authenticator app; turning two-factor sign-in off removes them.' : 'Turn on two-factor sign-in with an authenticator app first — passkeys are added next to it, and your recovery codes stay valid.' ?></div>
   </div>
 
-  <div class="card" id="sessions">
+  <div class="card" id="sessions" style="grid-column:1/-1">
     <div class="card-header"><h3>Where you’re signed in</h3><button class="btn btn-secondary btn-sm" type="button" id="sessRevokeOthers"><i data-lucide="log-out"></i>Sign out other sessions</button></div>
     <div class="session-list" id="sessList"><div class="card-pad text-tertiary" style="font-size:13px">Loading…</div></div>
   </div>
@@ -93,7 +93,7 @@ $mfa = mfa_status((int) ($_SESSION['uid'] ?? 0));
 <?php $myRole = current_role(); $tokenRoles = array_filter(['auditor' => 'Auditor (read-only)', 'operator' => 'Operator', 'admin' => 'Administrator'], static fn($r) => ['auditor' => 0, 'developer' => 1, 'operator' => 2, 'admin' => 3][$r] <= (['auditor' => 0, 'developer' => 1, 'operator' => 2, 'admin' => 3][$myRole] ?? 0), ARRAY_FILTER_USE_KEY); ?>
 <div class="card" id="tokens" style="margin-top:16px">
   <div class="card-header"><div><h3>Your API tokens</h3><span class="muted">For scripts and monitoring; they act as you, never with more access than your role</span></div></div>
-  <form class="card-pad form-grid" id="tokForm" style="--cols:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,1.3fr) auto;align-items:end" novalidate>
+  <form class="card-pad form-grid" id="tokForm" style="--cols:minmax(0,1.2fr) minmax(170px,1fr) minmax(0,.6fr) minmax(0,1.2fr) auto" novalidate>
     <div><label class="field-label" for="tokLabel">Name</label><input class="input" id="tokLabel" required maxlength="80" placeholder="uptime-monitor" autocomplete="off"></div>
     <div><label class="field-label" for="tokRole">Access</label><select class="select" id="tokRole"><?php foreach ($tokenRoles as $value => $label): ?><option value="<?= e($value) ?>"><?= e($label) ?></option><?php endforeach; ?></select></div>
     <div><label class="field-label" for="tokTtl">Days</label><input class="input mono" id="tokTtl" type="number" min="1" max="365" value="30" required></div>
@@ -157,6 +157,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const renderTokens = (tokens) => {
     tokRows.replaceChildren();
     if (!tokens.length) { const tr = document.createElement('tr'); tr.className = 'empty-row'; const td = tcell('You have no API tokens.'); td.colSpan = 5; tr.append(td); tokRows.append(tr); return; }
+    const accessCell = (t) => {
+      const td = tcell(''); const badge = document.createElement('span'); badge.className = 'badge badge-blue'; badge.textContent = roleNames[t.role] || t.role;
+      const scopes = document.createElement('span'); scopes.className = 'mono text-tertiary'; scopes.style.fontSize = '12px'; scopes.textContent = ' ' + (t.scopes || []).join(', ');
+      td.append(badge, scopes); return td;
+    };
+    const expiryCell = (t, expired) => {
+      const td = tcell(window.Nebula.fmtDate(t.expires_at)); td.className = 'nowrap';
+      if (expired) { const badge = document.createElement('span'); badge.className = 'badge badge-red'; badge.style.marginLeft = '6px'; badge.textContent = 'Expired'; td.append(badge); }
+      return td;
+    };
     tokens.forEach((t) => {
       const tr = document.createElement('tr');
       const expired = t.expires_at && new Date(t.expires_at) < new Date();
@@ -169,8 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       act.append(rv);
       const name = tcell(t.label); name.style.fontWeight = '600';
-      tr.append(name, tcell((roleNames[t.role] || t.role) + ' · ' + (t.scopes || []).join(', '), 'mono text-tertiary'),
-        tcell(window.Nebula.fmtDate(t.expires_at) + (expired ? ' (expired)' : '')), tcell(t.last_used_at ? window.Nebula.fmtDate(t.last_used_at) : 'Never', 'text-tertiary'), act);
+      tr.append(name, accessCell(t), expiryCell(t, expired), tcell(t.last_used_at ? window.Nebula.fmtDate(t.last_used_at) : 'Never', 'text-tertiary nowrap'), act);
       tokRows.append(tr);
     });
   };

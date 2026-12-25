@@ -18,8 +18,8 @@ $scheduled = array_values(array_filter($jobs, fn($j) => ($j['type'] ?? '') === '
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Schedule</th><th>Command</th><th>User</th><th>Status</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
   <?php foreach ($scheduled as $job): $enabled = ($job['enabled'] ?? true) === true; ?>
     <tr class="<?= $enabled ? '' : 'cron-disabled' ?>" data-cron-raw="<?= e($job['raw'] ?? '') ?>">
-      <td><div class="mono" style="font-weight:600;color:var(--blue-400)"><?= e($job['schedule']) ?></div></td>
-      <td class="mono" style="word-break:break-all"><?= e($job['command']) ?></td>
+      <td><div class="mono nowrap" style="font-weight:600;color:var(--blue-400)"><?= e($job['schedule']) ?></div></td>
+      <td class="mono cell-wrap"><?= e($job['command']) ?></td>
       <td class="mono text-tertiary"><?= e($whoami) ?></td>
       <td><div class="flex gap-2" style="align-items:center"><button class="toggle<?= $enabled ? ' on' : '' ?> cron-toggle" type="button" data-cron-toggle="<?= (int)$job['index'] ?>" data-enabled="<?= $enabled ? '1' : '0' ?>" aria-pressed="<?= $enabled ? 'true' : 'false' ?>" title="<?= $enabled ? 'Disable' : 'Enable' ?> job"><span class="knob"></span></button><span class="badge <?= $enabled ? 'badge-emerald' : 'badge-slate' ?>"><?= $enabled ? 'Enabled' : 'Disabled' ?></span></div></td>
       <td class="actions-col"><div class="flex gap-1" style="justify-content:flex-end"><button class="icon-btn" type="button" data-cron-run="<?= (int)$job['index'] ?>" title="Run now"><i data-lucide="play"></i></button><button class="icon-btn" type="button" data-cron-edit="<?= (int)$job['index'] ?>" data-schedule="<?= e($job['schedule']) ?>" data-command="<?= e($job['command']) ?>" title="Edit"><i data-lucide="pencil"></i></button><button class="icon-btn danger" type="button" data-cron-del="<?= (int)$job['index'] ?>" title="Delete"><i data-lucide="trash-2"></i></button></div></td>
@@ -40,17 +40,16 @@ $scheduled = array_values(array_filter($jobs, fn($j) => ($j['type'] ?? '') === '
 <div class="drawer-overlay hidden" id="cronDrawer"><div class="drawer"><div class="drawer-header"><div><strong id="cronDrawerTitle">New cron job</strong><div class="muted">Build a schedule with dropdowns or enter an advanced expression</div></div><button class="icon-btn" type="button" data-close-cron aria-label="Close" title="Close"><i data-lucide="x"></i></button></div>
   <div class="drawer-body">
     <input type="hidden" id="cronIndex">
-    <div style="margin-bottom:18px"><label class="field-label" for="cronSchedule">Quick presets</label><div class="flex gap-2" style="flex-wrap:wrap"><?php foreach (['@hourly','@daily','@weekly','@monthly','@reboot','*/5 * * * *'] as $preset): ?><button class="chip" data-cron-preset="<?= e($preset) ?>" type="button"><?= e($preset) ?></button><?php endforeach; ?></div></div>
-    <div style="margin-bottom:18px"><label class="field-label">Visual schedule</label><div class="cron-builder">
-      <label><span>Second</span><select class="input" disabled><option>0</option></select><small>Linux cron starts on the minute</small></label>
-      <label><span>Minute</span><select class="input" data-cron-part="0"><option value="*">Every minute</option><?php foreach (['*/5'=>'Every 5 min','*/10'=>'Every 10 min','*/15'=>'Every 15 min','*/30'=>'Every 30 min'] as $v=>$label): ?><option value="<?= e($v) ?>"><?= e($label) ?></option><?php endforeach; ?><?php for($i=0;$i<60;$i++): ?><option value="<?= $i ?>"><?= str_pad((string)$i,2,'0',STR_PAD_LEFT) ?></option><?php endfor; ?></select></label>
-      <label><span>Hour</span><select class="input" data-cron-part="1"><option value="*">Every hour</option><?php for($i=0;$i<24;$i++): ?><option value="<?= $i ?>"><?= str_pad((string)$i,2,'0',STR_PAD_LEFT) ?>:00</option><?php endfor; ?></select></label>
-      <label><span>Day</span><select class="input" data-cron-part="2"><option value="*">Every day</option><?php for($i=1;$i<=31;$i++): ?><option value="<?= $i ?>"><?= $i ?></option><?php endfor; ?></select></label>
-      <label><span>Month</span><select class="input" data-cron-part="3"><option value="*">Every month</option><?php foreach(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] as $i=>$month): ?><option value="<?= $i+1 ?>"><?= $month ?></option><?php endforeach; ?></select></label>
-      <label><span>Weekday</span><select class="input" data-cron-part="4"><option value="*">Every day</option><?php foreach(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] as $i=>$day): ?><option value="<?= $i ?>"><?= $day ?></option><?php endforeach; ?></select></label>
-    </div><p class="muted" id="cronBuilderHint" style="font-size:11px;margin-top:8px">The dropdowns update the five-part cron expression below.</p></div>
-    <div style="margin-bottom:18px"><label class="field-label" for="cronSchedule">Schedule expression</label><input class="input mono" id="cronSchedule" value="0 2 * * *"><p class="muted" style="font-size:11px;margin-top:6px">Advanced ranges, steps, lists, and @keywords are supported.</p></div>
-    <div><label class="field-label" for="cronCommand">Command</label><textarea class="input mono" id="cronCommand" rows="4" placeholder="/usr/bin/php /var/www/site/artisan schedule:run" aria-describedby="cronCommandHelp"></textarea><p class="muted" id="cronCommandHelp" style="font-size:11px;margin-top:6px">A single line. Write every <span class="mono">%</span> as <span class="mono">\%</span> — cron reads a bare <span class="mono">%</span> as a line break.</p></div>
+    <div style="margin-bottom:18px"><div class="field-label">Quick presets</div><div class="flex gap-2" style="flex-wrap:wrap"><?php foreach (['*/5 * * * *' => 'Every 5 minutes', '@hourly' => 'Hourly', '@daily' => 'Daily', '@weekly' => 'Weekly', '@monthly' => 'Monthly', '@reboot' => 'At startup'] as $preset => $presetLabel): ?><button class="chip" data-cron-preset="<?= e($preset) ?>" title="<?= e($preset) ?>" type="button"><?= e($presetLabel) ?></button><?php endforeach; ?></div></div>
+    <div style="margin-bottom:18px"><div class="field-label">Build a schedule</div><div class="cron-builder">
+      <label><span>Minute</span><select class="select" data-cron-part="0"><option value="*">Every minute</option><?php foreach (['*/5'=>'Every 5 min','*/10'=>'Every 10 min','*/15'=>'Every 15 min','*/30'=>'Every 30 min'] as $v=>$label): ?><option value="<?= e($v) ?>"><?= e($label) ?></option><?php endforeach; ?><?php for($i=0;$i<60;$i++): ?><option value="<?= $i ?>"><?= str_pad((string)$i,2,'0',STR_PAD_LEFT) ?></option><?php endfor; ?></select></label>
+      <label><span>Hour</span><select class="select" data-cron-part="1"><option value="*">Every hour</option><?php for($i=0;$i<24;$i++): ?><option value="<?= $i ?>"><?= str_pad((string)$i,2,'0',STR_PAD_LEFT) ?>:00</option><?php endfor; ?></select></label>
+      <label><span>Day</span><select class="select" data-cron-part="2"><option value="*">Every day</option><?php for($i=1;$i<=31;$i++): ?><option value="<?= $i ?>"><?= $i ?></option><?php endfor; ?></select></label>
+      <label><span>Month</span><select class="select" data-cron-part="3"><option value="*">Every month</option><?php foreach(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] as $i=>$month): ?><option value="<?= $i+1 ?>"><?= $month ?></option><?php endforeach; ?></select></label>
+      <label><span>Weekday</span><select class="select" data-cron-part="4"><option value="*">Every day</option><?php foreach(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] as $i=>$day): ?><option value="<?= $i ?>"><?= $day ?></option><?php endforeach; ?></select></label>
+    </div><p class="muted" id="cronBuilderHint" style="font-size:12px;margin-top:8px">The dropdowns update the five-part cron expression below.</p></div>
+    <div style="margin-bottom:18px"><label class="field-label" for="cronSchedule">Schedule expression</label><input class="input mono" id="cronSchedule" value="0 2 * * *"><p class="muted" style="font-size:12px;margin-top:6px">Advanced ranges, steps, lists, and @keywords are supported.</p></div>
+    <div><label class="field-label" for="cronCommand">Command</label><textarea class="input mono" id="cronCommand" rows="4" placeholder="/usr/bin/php /var/www/site/artisan schedule:run" aria-describedby="cronCommandHelp"></textarea><p class="muted" id="cronCommandHelp" style="font-size:12px;margin-top:6px">A single line. Write every <span class="mono">%</span> as <span class="mono">\%</span> — cron reads a bare <span class="mono">%</span> as a line break.</p></div>
   </div>
   <div class="drawer-footer"><button class="btn btn-secondary" data-close-cron>Cancel</button><button class="btn btn-primary" id="cronSave"><i data-lucide="save"></i>Save job</button></div>
 </div></div>
@@ -90,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
     editRaw = job?.raw ?? '';
     schedule.value = job?.schedule || '0 2 * * *';
     command.value = job?.command || '';
-    document.getElementById('cronDrawerTitle').textContent = job ? 'Edit Cron Job' : 'New Cron Job';
+    document.getElementById('cronDrawerTitle').textContent = job ? 'Edit cron job' : 'New cron job';
     syncBuilder(); drawer.classList.remove('hidden');
   };
   document.getElementById('cronNew').onclick = () => open();

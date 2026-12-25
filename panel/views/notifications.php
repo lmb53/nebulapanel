@@ -16,8 +16,8 @@ $unread = count(array_filter($items, fn($item) => empty($item['read'])));
 <div class="card">
   <?php if (!$items): ?><div class="empty-state"><div class="es-icon"><i data-lucide="check-check"></i></div><div class="es-title">All clear</div><div class="es-body">No current health or maintenance notifications.</div></div><?php endif; ?>
   <div class="empty-state hidden" id="notifNoMatch"><div class="es-title">Nothing matches this filter</div></div>
-  <?php foreach ($items as $i => $item): ?>
-    <div class="service-row notification-row" data-level="<?= e($item['level'] ?? 'info') ?>" data-read="<?= !empty($item['read']) ? '1' : '0' ?>" style="padding:16px;border-radius:0;<?= $i ? 'border-top:1px solid var(--border-subtle);' : '' ?>">
+  <?php foreach ($items as $item): ?>
+    <div class="service-row notification-row" data-level="<?= e($item['level'] ?? 'info') ?>" data-read="<?= !empty($item['read']) ? '1' : '0' ?>">
       <div class="svc-icon"><i data-lucide="<?= e($item['icon'] ?? 'bell') ?>" style="color:<?= ($item['level'] ?? '') === 'critical' ? 'var(--red-400)' : (($item['level'] ?? '') === 'warning' ? 'var(--orange-400)' : 'var(--blue-400)') ?>"></i></div>
       <?php $notifTag = !empty($item['route']) ? 'a href="' . e(url((string) $item['route'])) . '"' : 'div'; ?>
       <<?= $notifTag ?> style="flex:1;text-decoration:none;color:inherit"><div style="font-size:13px;font-weight:600"><?= e($item['title'] ?? '') ?></div><div class="text-tertiary" style="font-size:12px;margin-top:3px"><?= e($item['detail'] ?? '') ?></div></<?= !empty($item['route']) ? 'a' : 'div' ?>>

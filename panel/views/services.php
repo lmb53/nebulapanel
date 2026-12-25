@@ -9,6 +9,7 @@ $allowed = array_values(array_unique(array_merge($config['services'], manageable
 // full $allowed set still governs which units may be controlled via the API.
 $services = array_values(array_filter(services_overview($allowed), fn($s) => $s['status'] !== 'not-installed'));
 $instances = manageable_services();
+$instanceUnits = array_column($instances, 'unit');
 $sites = sites_list();
 
 $statusBadge = static function (string $status): array {
@@ -23,7 +24,7 @@ $statusBadge = static function (string $status): array {
 <div class="page-header">
   <div>
     <h1 class="page-title">Services</h1>
-    <p class="page-subtitle"><?= count($instances) ?> installed service<?= count($instances) === 1 ? '' : 's' ?> · status, boot behaviour, websites and logs</p>
+    <p class="page-subtitle"><?= count($services) ?> installed service<?= count($services) === 1 ? '' : 's' ?> · status, boot behaviour, websites and logs</p>
   </div>
   <div class="page-actions">
     <?php if (role_route_allowed('apps')): ?><a class="btn btn-secondary" href="<?= e(url('apps')) ?>"><i data-lucide="package-plus"></i>Install service</a><?php endif; ?>
@@ -43,24 +44,14 @@ $statusBadge = static function (string $status): array {
 
   <div id="servicePanels">
     <div id="svc-overview" data-tab-panel>
-      <div class="grid grid-4 service-summary-grid">
-        <?php foreach ($instances as $instance): $status = service_status($instance['unit']); [$cls, $label] = $statusBadge($status); ?>
-          <button class="service-instance-card" type="button" data-open-service="svc-<?= e(preg_replace('/[^a-z0-9]+/i', '-', $instance['unit'])) ?>">
-            <span class="svc-icon"><i data-lucide="<?= e($instance['icon']) ?>"></i></span>
-            <span><strong><?= e($instance['label']) ?></strong><small class="mono"><?= e($instance['unit']) ?></small></span>
-            <span class="badge <?= e($cls) ?>"><span class="bdot"></span><?= e($label) ?></span>
-          </button>
-        <?php endforeach; ?>
-      </div>
-
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Service</th><th>Unit</th><th>Status</th><th>Start at boot</th><th class="actions-col">Actions</th></tr></thead>
+          <thead><tr><th>Service</th><th class="hide-sm">Unit</th><th>Status</th><th>Start at boot</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
           <?php foreach ($services as $svc): [$cls, $label] = $statusBadge($svc['status']); $controllable = $svc['status'] !== 'not-installed' && is_linux() && role_can('services.control'); $running = $svc['status'] === 'active'; $display = service_display_name($svc['name']); ?>
             <tr>
-              <td style="font-weight:600"><?= e($display) ?></td>
-              <td class="mono text-tertiary"><?= e($svc['name']) ?></td>
+              <td class="cell-strong"><?php if (in_array($svc['name'], $instanceUnits, true)): ?><button class="link-btn" type="button" data-open-service="svc-<?= e(preg_replace('/[^a-z0-9]+/i', '-', $svc['name'])) ?>"><?= e($display) ?></button><?php else: ?><a class="link-btn" href="<?= e(url('service', ['name' => $svc['name']])) ?>"><?= e($display) ?></a><?php endif; ?></td>
+              <td class="mono text-tertiary hide-sm"><?= e($svc['name']) ?></td>
               <td><span class="badge <?= e($cls) ?>"><span class="bdot"></span><?= e($label) ?></span></td>
               <td><span class="badge <?= $svc['enabled'] === true ? 'badge-blue' : 'badge-slate' ?>"><?= $svc['enabled'] === true ? 'Enabled' : ($svc['enabled'] === false ? 'Disabled' : 'N/A') ?></span></td>
               <td class="actions-col">
@@ -91,7 +82,7 @@ $statusBadge = static function (string $status): array {
       <div id="<?= e($panelId) ?>" data-tab-panel class="hidden">
         <div class="service-instance-head">
           <div class="flex items-center gap-3"><span class="svc-icon"><i data-lucide="<?= e($instance['icon']) ?>"></i></span><div><h2><?= e($instance['label']) ?></h2><span class="mono"><?= e($unit) ?></span></div></div>
-          <div class="flex items-center gap-2"><span class="badge <?= e($cls) ?>"><span class="bdot"></span><?= e($label) ?></span><span class="badge <?= $enabled ? 'badge-blue' : 'badge-slate' ?>"><?= $enabled ? 'Boot enabled' : 'Boot disabled' ?></span></div>
+          <div class="flex items-center gap-2"><span class="badge <?= e($cls) ?>"><span class="bdot"></span><?= e($label) ?></span><span class="badge <?= $enabled ? 'badge-blue' : 'badge-slate' ?>"><?= $enabled ? 'Starts at boot' : 'Not started at boot' ?></span></div>
         </div>
         <div class="tabs" data-instance-tabs>
           <button class="tab active" type="button" data-tab-target="<?= e($panelId) ?>-status" data-tab-panel-group="#<?= e($panelId) ?>-panels">Status &amp; control</button>
@@ -102,9 +93,9 @@ $statusBadge = static function (string $status): array {
         <div id="<?= e($panelId) ?>-panels">
           <div id="<?= e($panelId) ?>-status" data-tab-panel class="card-pad">
             <div class="grid grid-3" style="margin-bottom:18px">
-              <div class="stat-card"><div class="stat-label">Current status</div><div class="stat-val text"><?= e($label) ?></div></div>
-              <div class="stat-card"><div class="stat-label">Start at boot</div><div class="stat-val text"><?= $enabled === null ? 'N/A' : ($enabled ? 'Enabled' : 'Disabled') ?></div></div>
-              <div class="stat-card"><div class="stat-label">systemd unit</div><div class="stat-val text mono" style="font-size:18px"><?= e($unit) ?></div></div>
+              <div class="stat-card"><div class="stat-val text"><?= e($label) ?></div><div class="stat-label">Current status</div></div>
+              <div class="stat-card"><div class="stat-val text"><?= $enabled === null ? 'N/A' : ($enabled ? 'Enabled' : 'Disabled') ?></div><div class="stat-label">Start at boot</div></div>
+              <div class="stat-card"><div class="stat-val text" style="overflow-wrap:anywhere"><?= e($unit) ?></div><div class="stat-label">systemd unit</div></div>
             </div>
             <div class="flex gap-2" style="flex-wrap:wrap">
               <?php if (role_can('services.control')): ?>

@@ -53,7 +53,7 @@ $problems = count(array_filter($rows, fn($r) => $r[1] === 'bad'));
 <div class="page-header">
   <div>
     <h1 class="page-title">Diagnostics</h1>
-    <p class="page-subtitle">Environment and privilege checks · <span class="<?= $problems ? 'text-red' : 'text-emerald' ?>" style="font-weight:600"><?= $problems ? ($problems . ' item' . ($problems === 1 ? '' : 's') . ' need action') : 'Everything looks good' ?></span></p>
+    <p class="page-subtitle">Environment and privilege checks · <span class="<?= $problems ? 'text-red' : 'text-emerald' ?>" style="font-weight:600"><?= $problems ? ($problems . ' item' . ($problems === 1 ? ' needs' : 's need') . ' action') : 'Everything looks good' ?></span></p>
   </div>
   <div class="page-actions"><a class="btn btn-secondary" href="<?= e(url('diagnostics')) ?>"><i data-lucide="refresh-cw"></i>Re-run checks</a></div>
 </div>

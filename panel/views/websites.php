@@ -8,6 +8,7 @@ $phpv = $available ? php_versions() : [];
 $gitAvailable = git_available();
 $nginxStatus = service_status('nginx');
 $apacheStatus = service_status('apache2');
+$serviceLabel = static fn(string $s): string => ['active' => 'Running', 'inactive' => 'Stopped', 'failed' => 'Failed', 'not-installed' => 'Not installed'][$s] ?? 'Unknown';
 ?>
 <div class="page-header">
   <div>
@@ -26,16 +27,16 @@ $apacheStatus = service_status('apache2');
 <?php else: ?>
   <div class="grid grid-3" style="margin-bottom:16px">
     <a class="stat-card" href="<?= e(url('service', ['name' => 'nginx'])) ?>" style="color:inherit">
-      <div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--ok) 12%,transparent)"><i data-lucide="server-cog" style="color:var(--emerald-400)"></i></div><span class="badge <?= $nginxStatus === 'active' ? 'badge-emerald' : 'badge-slate' ?>"><span class="bdot"></span><?= e(ucfirst($nginxStatus)) ?></span></div>
-      <div class="stat-val text">Nginx</div><div class="stat-label">Underlying reverse proxy / web server</div>
+      <div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--ok) 12%,transparent)"><i data-lucide="server-cog" style="color:var(--emerald-400)"></i></div><span class="badge <?= $nginxStatus === 'active' ? 'badge-emerald' : ($nginxStatus === 'failed' ? 'badge-red' : 'badge-slate') ?>"><span class="bdot"></span><?= e($serviceLabel($nginxStatus)) ?></span></div>
+      <div class="stat-val text">Nginx</div><div class="stat-label">Web server and reverse proxy</div>
     </a>
     <a class="stat-card" href="<?= e(url('service', ['name' => 'apache2'])) ?>" style="color:inherit">
-      <div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--warn) 12%,transparent)"><i data-lucide="server" style="color:var(--orange-400)"></i></div><span class="badge <?= $apacheStatus === 'active' ? 'badge-emerald' : 'badge-slate' ?>"><span class="bdot"></span><?= e(ucfirst($apacheStatus)) ?></span></div>
-      <div class="stat-val text">Apache</div><div class="stat-label">Available underlying HTTP service</div>
+      <div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--warn) 12%,transparent)"><i data-lucide="server" style="color:var(--orange-400)"></i></div><span class="badge <?= $apacheStatus === 'active' ? 'badge-emerald' : 'badge-slate' ?>"><span class="bdot"></span><?= e($serviceLabel($apacheStatus)) ?></span></div>
+      <div class="stat-val text">Apache</div><div class="stat-label"><?= $apacheStatus === 'not-installed' ? 'Optional backend behind Nginx' : 'Backend behind Nginx' ?></div>
     </a>
     <div class="stat-card">
       <div class="stat-top"><div class="stat-icon" style="background:color-mix(in srgb,var(--accent) 12%,transparent)"><i data-lucide="hard-drive" style="color:var(--blue-400)"></i></div></div>
-      <div class="stat-val text"><?= e(human_bytes(array_sum(array_map(fn($site) => (int) ($site['disk_used'] ?? 0), $sites)))) ?></div><div class="stat-label">Disk used by tracked document roots</div>
+      <div class="stat-val text"><?= e(human_bytes(array_sum(array_map(fn($site) => (int) ($site['disk_used'] ?? 0), $sites)))) ?></div><div class="stat-label">Used by all websites</div>
     </div>
   </div>
 
@@ -54,7 +55,7 @@ $apacheStatus = service_status('apache2');
               <option value="" disabled selected>no PHP-FPM found</option>
             <?php else: ?>
               <?php foreach ($phpv as $v): ?>
-                <option value="<?= e($v) ?>"><?= e($v) ?></option>
+                <option value="<?= e($v) ?>"<?= $v === end($phpv) ? ' selected' : '' ?>>PHP <?= e($v) ?></option>
               <?php endforeach; ?>
             <?php endif; ?>
           </select>
@@ -71,20 +72,23 @@ $apacheStatus = service_status('apache2');
     </div>
   </div>
 
+  <?php if ($sites): ?>
   <div class="flex items-center gap-2" style="margin-bottom:16px;flex-wrap:wrap">
     <button type="button" class="chip active" aria-pressed="true" data-ws-filter="all">All · <?= count($sites) ?></button>
     <button type="button" class="chip" aria-pressed="false" data-ws-filter="ssl">HTTPS · <?= count(array_filter($sites, fn($s) => !empty($s['ssl']))) ?></button>
     <button type="button" class="chip" aria-pressed="false" data-ws-filter="nossl">No SSL · <?= count(array_filter($sites, fn($s) => empty($s['ssl']))) ?></button>
   </div>
+  <?php endif; ?>
 
   <?php if (!$sites): ?>
     <div class="card"><div class="empty-state" id="wsEmpty">
       <div class="es-icon"><i data-lucide="globe"></i></div>
       <div class="es-title">No websites yet</div>
-      <div class="es-body">Create your first site with <strong>Add website</strong>.</div>
+      <div class="es-body">Each site gets its own folder, PHP pool and web server configuration.</div>
+      <div class="es-actions"><button class="btn btn-primary" type="button" data-ws-add><i data-lucide="plus"></i>Add website</button></div>
     </div></div>
   <?php else: ?>
-    <div class="grid grid-3" id="wsGrid" style="margin-bottom:24px">
+    <div class="grid site-grid" id="wsGrid" style="margin-bottom:24px">
       <?php foreach ($sites as $s): ?>
         <?php
           $domain = (string) ($s['domain'] ?? '');
@@ -122,8 +126,8 @@ $apacheStatus = service_status('apache2');
           </div>
           <div style="font-size:12px;color:var(--text-tertiary);margin-bottom:4px">Disk used · <?= e(human_bytes($diskUsed)) ?><?= $diskTotal ? ' of ' . e(human_bytes($diskTotal)) . ' filesystem' : '' ?></div>
           <div class="progress" style="margin-bottom:8px"><div style="width:<?= e(number_format($diskPct, 1, '.', '')) ?>%;background:var(--blue-500)"></div></div>
-          <div class="flex items-center gap-3" style="font-size:12px;color:var(--text-tertiary);margin-bottom:12px"><span><i data-lucide="files" style="width:12px;height:12px;vertical-align:-2px"></i> <?= (int) ($s['file_count'] ?? 0) ?> files</span><?php if ($diskTotal): ?><span><?= e(human_bytes((int) ($s['disk_free'] ?? 0))) ?> free</span><?php endif; ?></div>
-          <div class="flex items-center gap-1" style="border-top:1px solid var(--border-subtle);padding-top:10px">
+          <div class="flex items-center gap-3" style="font-size:12px;color:var(--text-tertiary);margin-bottom:12px"><span><i data-lucide="files" style="width:12px;height:12px;vertical-align:-2px"></i> <?= number_format((int) ($s['file_count'] ?? 0)) ?> files</span><?php if ($diskTotal): ?><span><?= e(human_bytes((int) ($s['disk_free'] ?? 0))) ?> free</span><?php endif; ?></div>
+          <div class="site-card-actions">
             <a class="icon-btn" href="<?= e($url) ?>" target="_blank" rel="noopener" title="Visit"><i data-lucide="external-link"></i></a>
             <?php if ($filesPath !== null): ?>
               <a class="icon-btn" href="<?= e(url('files', ['path' => $filesPath])) ?>" title="Explore website files"><i data-lucide="folder-open"></i></a>
@@ -173,14 +177,14 @@ $apacheStatus = service_status('apache2');
       const size = cell(fmtBytes(row.size), 'num mono text-tertiary');
       size.dataset.sortValue = row.size;
       const actions = document.createElement('td'); actions.className = 'actions-col';
-      const purge = document.createElement('button'); purge.type = 'button'; purge.className = 'btn btn-ghost btn-sm danger'; purge.textContent = 'Delete permanently';
+      const purge = document.createElement('button'); purge.type = 'button'; purge.className = 'btn btn-danger btn-sm'; purge.textContent = 'Delete permanently';
       purge.addEventListener('click', async () => {
         if (!await ask({ title: 'Permanently delete the archived files of ' + (row.domain || row.name) + '?', message: 'Its final backup on the Backups page is not affected.', danger: true, confirmLabel: 'Delete permanently' })) return;
         const r = await apiPost('sites', { action: 'trash-purge', name: row.name });
         if (r.ok) { tr.remove(); toast('Archived files deleted', 'success'); } else toast(r.error || 'Failed', 'error');
       });
       actions.appendChild(purge);
-      tr.append(cell(row.domain || row.name, 'mono'), when, size, actions);
+      tr.append(cell(row.domain || row.name, 'cell-strong'), when, size, actions);
       body.appendChild(tr);
     });
     document.getElementById('wsArchived').classList.remove('hidden');
@@ -193,6 +197,7 @@ $apacheStatus = service_status('apache2');
     const { apiPost, streamPost, toast } = window.Nebula;
 
     const form = document.getElementById('wsForm');
+    document.querySelector('[data-ws-add]')?.addEventListener('click', () => { if (form?.classList.contains('hidden')) document.getElementById('wsToggle')?.click(); document.getElementById('wsDomain')?.focus(); });
     document.getElementById('wsToggle')?.addEventListener('click', (event) => {
       form?.classList.toggle('hidden');
       const open = form && !form.classList.contains('hidden');
@@ -262,12 +267,12 @@ $apacheStatus = service_status('apache2');
       <div><label class="field-label" for="wsGitUrl">Repository URL</label><input class="input mono" id="wsGitUrl" placeholder="https://github.com/user/repo.git or git@github.com:user/repo.git" autocomplete="off"><div class="field-help">Public repositories work with their HTTPS URL. For a private repository use its SSH URL and add this site’s deploy key to the repository (read-only).</div></div>
       <details class="git-extra" id="wsGitKeyBox"><summary>Deploy key for private repositories</summary>
         <div class="field-help">Add this public key to the repository as a read-only deploy key (GitHub: Settings → Deploy keys; GitLab: Settings → Repository → Deploy keys).</div>
-        <div class="cmd-line"><code id="wsGitKey" class="mono" style="word-break:break-all">Open to create the key…</code><button class="btn btn-secondary btn-sm" type="button" id="wsGitKeyCopy"><i data-lucide="copy"></i>Copy</button></div>
+        <div class="cmd-line"><code id="wsGitKey" class="mono" style="overflow-wrap:anywhere">Open to create the key…</code><button class="btn btn-secondary btn-sm" type="button" id="wsGitKeyCopy"><i data-lucide="copy"></i>Copy</button></div>
       </details>
       <details class="git-extra" id="wsGitHookBox"><summary>Deploy on push (webhook)</summary>
         <div class="field-help" id="wsGitHookState">Create a webhook and add it to the repository with its secret (GitHub, Gitea, Forgejo: Settings → Webhooks, content type JSON, push events, paste the secret; GitLab: Settings → Webhooks, paste the secret as the Secret token). Every push to the branch then deploys automatically; deploys appear under Jobs.</div>
-        <div class="cmd-line hidden" id="wsGitHookLine"><code id="wsGitHookUrl" class="mono" style="word-break:break-all"></code><button class="btn btn-secondary btn-sm" type="button" id="wsGitHookCopy"><i data-lucide="copy"></i>Copy URL</button></div>
-        <div class="cmd-line hidden" id="wsGitHookSecretLine"><code id="wsGitHookSecret" class="mono" style="word-break:break-all"></code><button class="btn btn-secondary btn-sm" type="button" id="wsGitHookSecretCopy"><i data-lucide="copy"></i>Copy secret</button></div>
+        <div class="cmd-line hidden" id="wsGitHookLine"><code id="wsGitHookUrl" class="mono" style="overflow-wrap:anywhere"></code><button class="btn btn-secondary btn-sm" type="button" id="wsGitHookCopy"><i data-lucide="copy"></i>Copy URL</button></div>
+        <div class="cmd-line hidden" id="wsGitHookSecretLine"><code id="wsGitHookSecret" class="mono" style="overflow-wrap:anywhere"></code><button class="btn btn-secondary btn-sm" type="button" id="wsGitHookSecretCopy"><i data-lucide="copy"></i>Copy secret</button></div>
         <div class="flex gap-2"><button class="btn btn-secondary btn-sm" type="button" id="wsGitHookCreate"><i data-lucide="webhook"></i>Create webhook URL</button><button class="btn btn-ghost btn-sm" type="button" id="wsGitHookOff">Turn off</button></div>
       </details>
       <div><label class="field-label" for="wsGitBranch">Branch</label><input class="input mono" id="wsGitBranch" value="main" autocomplete="off"></div>

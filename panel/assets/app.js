@@ -225,6 +225,8 @@
     if (!cm) return cm;
     codeMirrors.add(cm);
     cm.setOption('theme', cmTheme());
+    // CodeMirror types into its own hidden field, which needs a name too.
+    cm.getInputField?.()?.setAttribute('aria-label', cm.getTextArea?.()?.getAttribute('aria-label') || 'Code editor');
     return cm;
   }
   function syncCmThemes() {
@@ -338,7 +340,7 @@
   const SERVER_TZ = META('server-timezone');
   let tzFormatter = null;
   try {
-    tzFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: SERVER_TZ || undefined, day: 'numeric', month: 'short', year: 'numeric',
+    tzFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: SERVER_TZ || undefined, day: 'numeric', month: 'numeric', year: 'numeric',
       hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   } catch (e) { tzFormatter = null; }
   /** One date format across the panel: "7 Oct 2026, 09:21" (server time). */
@@ -349,7 +351,8 @@
     if (tzFormatter) {
       const p = {};
       tzFormatter.formatToParts(d).forEach((part) => { p[part.type] = part.value; });
-      const date = `${p.day} ${p.month} ${p.year}`;
+      // Month names come from MONTHS: Intl's en-GB says "Sept", the server "Sep".
+      const date = `${Number(p.day)} ${MONTHS[Number(p.month) - 1]} ${p.year}`;
       return withTime ? `${date}, ${p.hour}:${p.minute}` : date;
     }
     const date = `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
@@ -434,7 +437,7 @@
   /**
    * Nebula.dialog({title, message, confirmLabel, cancelLabel, danger, icon,
    *   input: {label, value, placeholder, validate}, option: {label, checked, help}})
-   * resolves {ok, value, option}.
+   * resolves {ok, value, option}. input.choices: [...] shows a dropdown instead.
    */
   function dialog(opts = {}) {
     return new Promise((resolve) => {
@@ -460,8 +463,12 @@
       if (opts.input) {
         const id = titleId + '-input';
         const label = document.createElement('label'); label.className = 'field-label'; label.htmlFor = id; label.textContent = opts.input.label || 'Value';
-        input = document.createElement('input'); input.className = 'input'; input.id = id; input.required = opts.input.required !== false;
-        input.value = opts.input.value || ''; input.placeholder = opts.input.placeholder || ''; input.autocomplete = 'off';
+        // input.choices turns the field into a dropdown.
+        const choices = opts.input.choices;
+        input = document.createElement(choices ? 'select' : 'input'); input.className = choices ? 'select' : 'input'; input.id = id; input.required = opts.input.required !== false;
+        if (choices) choices.forEach((choice) => input.add(new Option(choice, choice)));
+        else { input.placeholder = opts.input.placeholder || ''; input.autocomplete = 'off'; }
+        if (opts.input.value) input.value = opts.input.value;
         if (opts.input.mono) input.classList.add('mono');
         if (opts.input.type) input.type = opts.input.type;
         if (opts.input.autocomplete) input.autocomplete = opts.input.autocomplete;
@@ -497,7 +504,7 @@
       const onKey = (event) => {
         if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); finish(false); }
         else if (event.key === 'Tab') {
-          const items = Array.from(box.querySelectorAll('button, input')).filter((el) => !el.disabled);
+          const items = Array.from(box.querySelectorAll('button, input, select')).filter((el) => !el.disabled);
           const first = items[0], last = items[items.length - 1];
           if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
@@ -518,7 +525,7 @@
       if (input && opts.input.selectStem) {
         const dot = input.value.lastIndexOf('.');
         input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
-      } else if (input) input.select();
+      } else input?.select?.();
     });
   }
   async function confirmDialog(message, opts = {}) {
@@ -768,6 +775,9 @@
     if (toggle && enabled !== null) toggle.dataset.action = enabled ? 'disable' : 'enable';
   }
 
+  const SVC_ICONS = [[/^nginx|^apache/, 'server-cog'], [/^mariadb|^mysql/, 'database'], [/^php/, 'code-2'], [/^redis|^memcached/, 'zap'], [/^docker/, 'container'],
+    [/^ssh/, 'key-round'], [/^cron/, 'clock'], [/^ufw|^fail2ban/, 'shield'], [/^postfix|^dovecot|^opendkim/, 'mail'], [/^named|^bind/, 'network']];
+  const serviceIcon = (name) => (SVC_ICONS.find(([pattern]) => pattern.test(name)) || [null, 'server'])[1];
   async function loadSvcSummary() {
     const box = document.getElementById('svcSummary');
     if (!box) return;
@@ -782,7 +792,7 @@
         row.href = `${BASE}/?r=service&name=${encodeURIComponent(s.name)}`;
         const iconWrap = document.createElement('div');
         iconWrap.className = 'svc-icon';
-        iconWrap.innerHTML = '<i data-lucide="server" aria-hidden="true"></i>';
+    iconWrap.innerHTML = `<i data-lucide="${serviceIcon(s.name)}" aria-hidden="true"></i>`;
         const nameWrap = document.createElement('div');
         nameWrap.style.flex = '1';
         const name = document.createElement('div');
@@ -1155,7 +1165,8 @@
       });
       // Restore a tab named in the URL hash (survives reloads after actions).
       const fromHash = tabs.find((tab) => tab.dataset.tabHash && '#' + tab.dataset.tabHash === location.hash);
-      if (fromHash) activate(fromHash);
+      // click(), so views that load a tab's data when it opens do so here too.
+      if (fromHash) fromHash.click();
     });
   }
 
@@ -1166,7 +1177,8 @@
     const input = document.getElementById('cmdkInput');
     const list = document.getElementById('cmdkList');
     const empty = document.getElementById('cmdkEmpty');
-    let items = Array.from(list.querySelectorAll('.cmdk-item'));
+    const items = Array.from(list.querySelectorAll('.cmdk-item'));
+    let ordered = items; // As shown: best match first.
     let sel = 0;
     // Websites, zones, mailboxes, databases and stacks join the page list the
     // first time the palette opens.
@@ -1186,12 +1198,12 @@
         it.append(icon, title, section);
         it.addEventListener('click', () => (window.location.href = it.dataset.href));
         list.insertBefore(it, empty);
+        items.push(it);
       });
       if (window.lucide) lucide.createIcons();
-      items = Array.from(list.querySelectorAll('.cmdk-item'));
       filter(input.value);
     }
-    const visible = () => items.filter((it) => !it.classList.contains('hidden'));
+    const visible = () => ordered.filter((it) => !it.classList.contains('hidden'));
     function setSel(i) {
       const vis = visible();
       items.forEach((it) => { it.classList.remove('sel'); it.setAttribute('aria-selected', 'false'); });
@@ -1204,6 +1216,16 @@
     function filter(q) {
       const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
       items.forEach((it) => it.classList.toggle('hidden', words.some((w) => !it.dataset.label.includes(w))));
+      // Names beat keywords: "se" offers Services before pages that only mention it.
+      const query = words.join(' ');
+      const rank = (it) => {
+        const title = (it.querySelector('span')?.textContent || '').toLowerCase();
+        if (!query || title.startsWith(query)) return 0;
+        if (title.split(/[^a-z0-9]+/).some((word) => word.startsWith(words[0]))) return 1;
+        return title.includes(query) ? 2 : 3;
+      };
+      ordered = items.map((it, i) => [rank(it), i, it]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map((entry) => entry[2]);
+      ordered.forEach((it) => list.insertBefore(it, empty));
       empty?.classList.toggle('hidden', visible().length > 0);
       setSel(0);
     }
@@ -1509,6 +1531,29 @@
       }
     });
   }
+  // Phones show each row as a labelled card (see .table-stack): copy the
+  // column headings into the cells, including rows a view renders later.
+  function labelTableCells() {
+    document.querySelectorAll('table.data-table:not(.fm-table):not([data-nostack])').forEach((table) => {
+      const head = table.tHead?.rows[0];
+      if (!head) return;
+      table.classList.add('table-stack');
+      const labels = Array.from(head.cells).map((th) => (th.querySelector('.sr-only, input') ? '' : th.textContent.trim()));
+      const titleColumn = labels.findIndex((label) => label && label !== '#');
+      Array.from(table.tBodies).forEach((body) => Array.from(body.rows).forEach((row) => {
+        if (row.dataset.labelled || row.querySelector('td[colspan]')) return;
+        Array.from(row.cells).forEach((cell, i) => {
+          if (labels[i] && !cell.dataset.label) cell.dataset.label = labels[i];
+          if (i === titleColumn) cell.classList.add('stack-title');
+        });
+        row.dataset.labelled = '1';
+      }));
+      Array.from(table.tFoot?.rows || []).forEach((row) => {
+        if (row.cells.length !== labels.length) return; // merged cells: the inputs carry their own names
+        Array.from(row.cells).forEach((cell, i) => { if (labels[i]) cell.dataset.label = labels[i]; });
+      });
+    });
+  }
   // A text box with data-table-filter="<table selector>" hides rows that do not match.
   function wireTableFilters() {
     document.querySelectorAll('input[data-table-filter]').forEach((input) => {
@@ -1561,7 +1606,7 @@
       const n = selected().length, total = boxes().length;
       bar.classList.toggle('hidden', n === 0);
       bar.querySelector('.bulk-count').textContent = `${n} selected`;
-      if (all) { all.checked = n > 0 && n === total; all.indeterminate = n > 0 && n < total; }
+      if (all) { all.disabled = total === 0; all.checked = n > 0 && n === total; all.indeterminate = n > 0 && n < total; }
     }
     function refresh() {
       const headRow = table.tHead?.rows[0];
@@ -1584,6 +1629,11 @@
           return;
         }
         row.insertBefore(td, row.firstChild);
+      });
+      // Keep an "add" row in the footer aligned with the shifted columns.
+      Array.from(table.tFoot?.rows || []).forEach((row) => {
+        if (row.querySelector('.c-check')) return;
+        const td = document.createElement('td'); td.className = 'c-check'; row.insertBefore(td, row.firstChild);
       });
       if (window.lucide) lucide.createIcons();
       update();
@@ -1612,7 +1662,8 @@
     decorateTimes();
     wireSortableTables();
     wireTableFilters();
-    new MutationObserver(() => wireSortableTables()).observe(document.querySelector('main') || document.body, { childList: true, subtree: true });
+    labelTableCells();
+    new MutationObserver(() => { wireSortableTables(); labelTableCells(); }).observe(document.querySelector('main') || document.body, { childList: true, subtree: true });
     wireCmdk();
     wireTabs();
     wireNotifications();
